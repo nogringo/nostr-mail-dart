@@ -17,6 +17,7 @@ export 'src/models/encrypted_blob.dart';
 export 'src/models/gift_wrap_state.dart'
     show FailedGiftWrap, GiftWrapFailure, GiftWrapProgress, GiftWrapStage;
 export 'src/models/inline_signature.dart';
+export 'src/models/mail_backup.dart';
 export 'src/models/mail_entry.dart';
 export 'src/models/mail_event.dart';
 export 'src/models/ndk_data_response.dart';

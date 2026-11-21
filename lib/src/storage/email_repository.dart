@@ -319,6 +319,29 @@ class EmailRepository {
     return _load(rows, recipientPubkey: recipientPubkey);
   }
 
+  /// The Blossom blob of every email of [recipientPubkey] stored in one, with
+  /// the pubkey of its sender.
+  Future<List<({String hash, String senderPubkey})>> blossomBlobs({
+    required String recipientPubkey,
+  }) async {
+    final emails = _db.emails;
+    final rows =
+        await (_db.selectOnly(emails)
+              ..addColumns([emails.blossomHash, emails.senderPubkey])
+              ..where(
+                emails.recipientPubkey.equals(recipientPubkey) &
+                    emails.blossomHash.isNotNull(),
+              ))
+            .get();
+    return [
+      for (final row in rows)
+        (
+          hash: row.read(emails.blossomHash)!,
+          senderPubkey: row.read(emails.senderPubkey)!,
+        ),
+    ];
+  }
+
   /// Search emails by words or word prefixes across from, subject and body.
   ///
   /// Prefer [query] with the [search] field for combined filters.

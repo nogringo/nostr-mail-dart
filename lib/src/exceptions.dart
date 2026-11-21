@@ -42,6 +42,20 @@ class EmailParseException extends NostrMailException {
     : super('Failed to parse email: $details');
 }
 
+/// Thrown by a restore when the file is not a backup this version reads.
+class InvalidBackupException extends NostrMailException {
+  InvalidBackupException(String details) : super('Invalid backup: $details');
+}
+
+/// Thrown by a restore when the backup belongs to another account than the
+/// active one.
+class BackupAccountMismatchException extends NostrMailException {
+  final String backupPubkey;
+
+  BackupAccountMismatchException(this.backupPubkey)
+    : super('The backup belongs to $backupPubkey');
+}
+
 class RelayException extends NostrMailException {
   RelayException(String details) : super('Relay error: $details');
 }

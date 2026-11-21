@@ -128,6 +128,26 @@ class DraftRepository {
         .getSingleOrNull();
   }
 
+  /// The decrypted rumor JSON of every current draft of [recipientPubkey].
+  Future<List<String>> currentPlaintexts({
+    required String recipientPubkey,
+  }) async {
+    final drafts = _db.drafts;
+    final decryptions = _db.draftDecryptions;
+    final query =
+        _db.select(drafts).join([
+          innerJoin(decryptions, decryptions.eventId.equalsExp(drafts.eventId)),
+        ])..where(
+          drafts.recipientPubkey.equals(recipientPubkey) &
+              drafts.deleted.not() &
+              decryptions.plaintext.isNotNull(),
+        );
+    return [
+      for (final row in await query.get())
+        row.readTable(decryptions).plaintext!,
+    ];
+  }
+
   /// The drafts of [recipientPubkey], most recently saved first.
   Future<List<Draft>> list({required String recipientPubkey}) =>
       _listQuery(recipientPubkey).get();

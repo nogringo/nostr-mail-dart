@@ -43,6 +43,9 @@ const listAddKind = 1990;
 /// Append-only list Remove kind (Append-Only Lists NIP)
 const listRemoveKind = 1991;
 
+/// Address book contact kind (nostr_address_book)
+const contactKind = 38522;
+
 /// Label namespace for mail-related labels
 const labelNamespace = 'mail';
 

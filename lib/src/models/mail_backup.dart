@@ -1,0 +1,33 @@
+import 'dart:typed_data';
+
+/// A backup file of one account, in the Nostr mail backup format.
+class MailBackup {
+  /// The ZIP archive.
+  final Uint8List bytes;
+
+  /// Blobs of the account's emails and drafts left out of [bytes]: neither
+  /// cached nor downloadable.
+  final int missingBlobs;
+
+  MailBackup({required this.bytes, required this.missingBlobs});
+}
+
+/// What a restore kept from a backup.
+class MailBackupRestore {
+  final int events;
+
+  /// Events with an invalid id or signature, or outside the backup filters.
+  final int rejectedEvents;
+
+  final int blobs;
+
+  /// Blobs whose sha256 does not match their file name.
+  final int rejectedBlobs;
+
+  MailBackupRestore({
+    required this.events,
+    required this.rejectedEvents,
+    required this.blobs,
+    required this.rejectedBlobs,
+  });
+}

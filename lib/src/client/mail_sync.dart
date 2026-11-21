@@ -133,6 +133,12 @@ class MailSync {
 
   bool _rebuildOwed = false;
 
+  /// Rebuilds the local stores from the whole NDK cache.
+  Future<void> rebuild() {
+    _assertPubkey();
+    return _replayCache();
+  }
+
   /// Drops this client's interest in its sync requests, which stops the engine
   /// revisiting them. The coverage it persisted survives; the engine itself
   /// belongs to the caller and is never started, stopped or disposed here.

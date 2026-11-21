@@ -14,6 +14,7 @@ import 'package:sync_engine_shim_for_ndk/sync_engine_shim_for_ndk.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'client/backup_manager.dart';
 import 'client/delivery_manager.dart';
 import 'client/draft_manager.dart';
 import 'client/email_sender.dart';
@@ -36,6 +37,7 @@ import 'models/email.dart';
 import 'models/email_summary.dart';
 import 'models/gift_wrap_state.dart';
 import 'models/inline_signature.dart';
+import 'models/mail_backup.dart';
 import 'models/mail_entry.dart';
 import 'models/mail_event.dart';
 import 'models/ndk_data_response.dart';
@@ -87,6 +89,7 @@ class NostrMailClient {
   final WatchManager _watch;
   final ScheduleManager _schedule;
   final DraftManager _drafts;
+  final BackupManager _backup;
 
   /// Direct access to the offline broadcast queue. Use this to surface
   /// pending broadcasts in the UI (`watchPending()`), inspect history
@@ -361,6 +364,14 @@ class NostrMailClient {
         defaultBlossomServers: defaultBlossomServers,
       ),
       sync: mailSync,
+      backup: BackupManager(
+        ndk,
+        mailSync,
+        emailRepo,
+        draftRepo,
+        blossomCache,
+        defaultBlossomServers: defaultBlossomServers,
+      ),
       watch: WatchManager(ndk, mailSync, bus, relayResolver),
       broadcastQueue: queue,
       ownsBroadcastQueue: ownsQueue,
@@ -390,6 +401,7 @@ class NostrMailClient {
     required this._settings,
     required this._signatureImages,
     required this._sync,
+    required this._backup,
     required this._watch,
     required this._schedule,
     required this._drafts,
@@ -1109,6 +1121,23 @@ class NostrMailClient {
   /// got to and what stopped it.
   Future<List<FailedGiftWrap>> getFailedGiftWraps() =>
       _sync.getFailedGiftWraps();
+
+  // ── Backup ──────────────────────────────────────────────────────────────
+
+  /// A backup of the active account: the events of the NDK cache its mail and
+  /// contacts are made of, and the Blossom blobs of its emails and drafts.
+  /// A blob missing from the [BlossomCache] is downloaded.
+  Future<MailBackup> exportBackup() => _backup.export();
+
+  /// Restores [bytes], a backup of the active account, into the NDK cache and
+  /// the [BlossomCache], then rebuilds the mailbox from the cache. Nothing is
+  /// published. Contacts reach the cache only: rebuild them with the address
+  /// book.
+  ///
+  /// Throws [InvalidBackupException] for a file that is not a readable
+  /// backup, and [BackupAccountMismatchException] for another account's.
+  Future<MailBackupRestore> restoreBackup(Uint8List bytes) =>
+      _backup.restore(bytes);
 
   // ── Sending ─────────────────────────────────────────────────────────────
 
