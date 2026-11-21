@@ -8,12 +8,17 @@ import 'package:ndk/ndk.dart';
 import '../constants.dart';
 import '../exceptions.dart';
 import '../models/mail_backup.dart';
+import '../models/mail_entry.dart';
 import '../storage/draft_repository.dart';
 import '../storage/email_repository.dart';
+import '../storage/gift_wrap_repository.dart';
 import '../utils/blob_fetcher.dart';
+import '../utils/email_mime_text.dart';
+import '../utils/mbox.dart';
 import '../utils/throttle.dart';
 import 'filters.dart';
 import 'mail_sync.dart';
+import 'settings_manager.dart';
 
 const _format = 'nostr-mail-backup';
 const _version = 1;
@@ -21,20 +26,34 @@ const _manifestPath = 'manifest.json';
 const _eventsPath = 'events.jsonl';
 const _blobsDir = 'blobs/';
 
-/// Exports and restores backups of the active account.
+const _reservedFolderFiles = {
+  'inbox': 'Inbox',
+  'sent': 'Sent',
+  'archive': 'Archive',
+  'trash': 'Trash',
+  'spam': 'Spam',
+  'requests': 'Requests',
+};
+
+/// Exports and restores backups of the active account, and exports its
+/// emails for other mail clients.
 class BackupManager {
   final Ndk _ndk;
   final MailSync _sync;
+  final SettingsManager _settings;
   final EmailRepository _emails;
   final DraftRepository _drafts;
+  final GiftWrapRepository _giftWraps;
   final BlossomCache _blossomCache;
   final List<String>? _defaultBlossomServers;
 
   BackupManager(
     this._ndk,
     this._sync,
+    this._settings,
     this._emails,
     this._drafts,
+    this._giftWraps,
     this._blossomCache, {
     this._defaultBlossomServers,
   });
@@ -205,6 +224,78 @@ class BackupManager {
       rejectedEvents: rejectedEvents,
       blobs: blobs,
       rejectedBlobs: rejectedBlobs,
+    );
+  }
+
+  Future<MailExport> exportMail() async {
+    final pubkey = _requirePubkey();
+    final rows = await _emails.exportRows(recipientPubkey: pubkey);
+
+    final entries = List<String?>.filled(rows.length, null);
+    await forEachThrottled(
+      List.generate(rows.length, (i) => i),
+      maxProcessingConcurrency,
+      (i) async {
+        final row = rows[i];
+        try {
+          final mime = await emailMimeText(
+            id: row.id,
+            senderPubkey: row.senderPubkey,
+            recipientPubkey: pubkey,
+            blossomHash: row.blossomHash,
+            decryptionKey: row.decryptionKey,
+            decryptionNonce: row.decryptionNonce,
+            ndk: _ndk,
+            cache: _blossomCache,
+            giftWraps: _giftWraps,
+            defaultBlossomServers: _defaultBlossomServers,
+          );
+          if (mime != null) entries[i] = mboxEntry(row.from, row.date, mime);
+        } catch (_) {}
+      },
+    );
+
+    final settings = await _settings.getLocalPrivateSettings(pubkey: pubkey);
+    final userFolders = sortEntries(settings?.folders ?? const []);
+    final known = {...reservedFolders, for (final f in userFolders) f.id};
+
+    final mboxes = <String, StringBuffer>{};
+    var missing = 0;
+    for (final (i, row) in rows.indexed) {
+      final entry = entries[i];
+      if (entry == null) {
+        missing++;
+        continue;
+      }
+      final folder = known.contains(row.folder)
+          ? row.folder
+          : (row.senderPubkey == pubkey ? 'sent' : 'inbox');
+      (mboxes[folder] ??= StringBuffer()).write(entry);
+    }
+
+    final archive = Archive();
+    final taken = <String>{};
+    void add(String folder, String name) {
+      final mbox = mboxes[folder];
+      if (mbox == null) return;
+      var unique = name;
+      for (var n = 2; !taken.add(unique.toLowerCase()); n++) {
+        unique = '$name ($n)';
+      }
+      archive.addFile(ArchiveFile.string('$unique.mbox', mbox.toString()));
+    }
+
+    for (final MapEntry(key: folder, value: name)
+        in _reservedFolderFiles.entries) {
+      add(folder, name);
+    }
+    for (final folder in userFolders) {
+      add(folder.id, folder.name.replaceAll(RegExp(r'[/\\:*?"<>|]'), '_'));
+    }
+
+    return MailExport(
+      bytes: ZipEncoder().encodeBytes(archive),
+      missingEmails: missing,
     );
   }
 

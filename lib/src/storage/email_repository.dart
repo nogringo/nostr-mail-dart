@@ -9,6 +9,18 @@ import 'match_repository.dart';
 import 'models/email_query.dart';
 import 'models/email_record.dart';
 
+/// An email as [EmailRepository.exportRows] returns it.
+typedef ExportedEmail = ({
+  String id,
+  String folder,
+  String senderPubkey,
+  String from,
+  int date,
+  String? blossomHash,
+  String? decryptionKey,
+  String? decryptionNonce,
+});
+
 /// Repository for stored emails.
 ///
 /// Reads go through the `email_states` view, which derives the folder, read
@@ -338,6 +350,42 @@ class EmailRepository {
         (
           hash: row.read(emails.blossomHash)!,
           senderPubkey: row.read(emails.senderPubkey)!,
+        ),
+    ];
+  }
+
+  /// What a mail export needs of every email of [recipientPubkey], oldest
+  /// first.
+  Future<List<ExportedEmail>> exportRows({
+    required String recipientPubkey,
+  }) async {
+    final v = _db.emailStates;
+    final rows =
+        await (_db.selectOnly(v)
+              ..addColumns([
+                v.id,
+                v.folder,
+                v.senderPubkey,
+                v.fromAddress,
+                v.date,
+                v.blossomHash,
+                v.decryptionKey,
+                v.decryptionNonce,
+              ])
+              ..where(v.recipientPubkey.equals(recipientPubkey))
+              ..orderBy([OrderingTerm.asc(v.date)]))
+            .get();
+    return [
+      for (final row in rows)
+        (
+          id: row.read(v.id)!,
+          folder: row.read(v.folder)!,
+          senderPubkey: row.read(v.senderPubkey)!,
+          from: row.read(v.fromAddress)!,
+          date: row.read(v.date)!,
+          blossomHash: row.read(v.blossomHash),
+          decryptionKey: row.read(v.decryptionKey),
+          decryptionNonce: row.read(v.decryptionNonce),
         ),
     ];
   }

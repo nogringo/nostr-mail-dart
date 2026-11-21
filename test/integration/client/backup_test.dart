@@ -79,6 +79,69 @@ void main() {
     timeout: const Timeout(Duration(seconds: 120)),
   );
 
+  test('a mail export puts each folder in its own mbox', () async {
+    final relay = MockRelay(name: 'mail_export_relay');
+    await relay.startServer();
+    addTearDown(relay.stopServer);
+
+    final blossomServer = MockBlossomServer(port: 3473);
+    await blossomServer.start();
+    addTearDown(blossomServer.stop);
+
+    Future<TestUser> user(String name) async {
+      final u = await TestUser(
+        name,
+        defaultDmRelays: [relay.url],
+        defaultBlossomServers: ['http://localhost:${blossomServer.port}'],
+      ).create();
+      addTearDown(u.destroy);
+      return u;
+    }
+
+    final sender = await user('mail_export_sender');
+    final recipient = await user('mail_export_recipient');
+    await Future.delayed(const Duration(seconds: 3));
+
+    final to = [NostrRecipient.fromPubkey(recipient.keyPair.publicKey)];
+    await sender.client.send(to: to, subject: 'Small', body: 'Hello');
+    await sender.client.send(to: to, subject: 'Large', body: 'A' * 100000);
+    await Future.delayed(const Duration(seconds: 2));
+    await recipient.client.fetchRecent();
+
+    final large = (await recipient.client.getEmails()).singleWhere(
+      (e) => e.subject == 'Large',
+    );
+    await recipient.client.allowSender(large.senderKey);
+    final folder = await recipient.client.createFolder('inbox');
+    await recipient.client.moveToFolder(large.id, folder.id);
+
+    final export = await recipient.client.exportMail();
+    expect(export.missingEmails, 0);
+    final archive = ZipDecoder().decodeBytes(export.bytes);
+    String mbox(String name) => utf8.decode(archive.find(name)!.readBytes()!);
+
+    expect(
+      archive.map((f) => f.name),
+      unorderedEquals(['Inbox.mbox', 'inbox (2).mbox']),
+    );
+    expect(
+      mbox('Inbox.mbox'),
+      allOf(startsWith('From '), contains('Subject: Small')),
+    );
+    expect(mbox('inbox (2).mbox'), contains('Subject: Large'));
+    expect(mbox('inbox (2).mbox').length, greaterThan(100000));
+
+    final sent = ZipDecoder().decodeBytes(
+      (await sender.client.exportMail()).bytes,
+    );
+    expect(sent.map((f) => f.name), ['Sent.mbox']);
+    final messages = RegExp(
+      r'^From ',
+      multiLine: true,
+    ).allMatches(utf8.decode(sent.find('Sent.mbox')!.readBytes()!));
+    expect(messages, hasLength(2));
+  }, timeout: const Timeout(Duration(seconds: 120)));
+
   group('a restore', () {
     late TestUser owner;
     late TestUser stranger;

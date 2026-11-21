@@ -11,7 +11,6 @@ import 'package:rxdart/rxdart.dart';
 import 'package:sembast/sembast.dart' hide Filter;
 import 'package:sync_engine_shim_for_ndk/sync_engine_shim_for_ndk.dart';
 
-import 'dart:convert';
 import 'dart:typed_data';
 
 import 'client/backup_manager.dart';
@@ -62,7 +61,7 @@ import 'storage/models/email_query.dart';
 import 'storage/models/email_record.dart';
 import 'utils/attachment_extractor.dart';
 import 'utils/blob_fetcher.dart';
-import 'utils/decrypt_blob.dart';
+import 'utils/email_mime_text.dart';
 
 /// Main entry-point for the nostr_mail SDK.
 ///
@@ -367,8 +366,10 @@ class NostrMailClient {
       backup: BackupManager(
         ndk,
         mailSync,
+        settingsManager,
         emailRepo,
         draftRepo,
+        giftWrapRepo,
         blossomCache,
         defaultBlossomServers: defaultBlossomServers,
       ),
@@ -822,38 +823,18 @@ class NostrMailClient {
     return MimeMessage.parseFromText(text);
   }
 
-  Future<String?> _reconstructFullMimeText(Email email) async {
-    final hash = email.blossomHash;
-    if (hash != null) {
-      final key = email.decryptionKey;
-      final nonce = email.decryptionNonce;
-      if (key == null || nonce == null) return null;
-      final encrypted = await fetchOrLoadEncryptedBlob(
-        blossomHash: hash,
-        involvedPubkeys: [email.senderPubkey, email.recipientPubkey],
-        defaultBlossomServers: _defaultBlossomServers,
-        cache: _blossomCache,
-        ndk: _ndk,
-        pinFor: email.recipientPubkey,
-      );
-      final decrypted = await decryptBlob(
-        encryptedBytes: encrypted,
-        key: key,
-        nonce: nonce,
-      );
-      return utf8.decode(decrypted);
-    }
-
-    // Inline email: the original MIME lives in the rumor's `content`.
-    final record = await _giftWrapRepo.getByRumorIdForRecipient(
-      email.id,
-      recipientPubkey: email.recipientPubkey,
-    );
-    if (record == null || record['rumor'] == null) return null;
-    final rumor = Nip01EventModel.fromJson(record['rumor'] as Map);
-    final content = rumor.content;
-    return content.isEmpty ? null : content;
-  }
+  Future<String?> _reconstructFullMimeText(Email email) => emailMimeText(
+    id: email.id,
+    senderPubkey: email.senderPubkey,
+    recipientPubkey: email.recipientPubkey,
+    blossomHash: email.blossomHash,
+    decryptionKey: email.decryptionKey,
+    decryptionNonce: email.decryptionNonce,
+    ndk: _ndk,
+    cache: _blossomCache,
+    giftWraps: _giftWrapRepo,
+    defaultBlossomServers: _defaultBlossomServers,
+  );
 
   // ── Deletion ────────────────────────────────────────────────────────────
 
@@ -1138,6 +1119,11 @@ class NostrMailClient {
   /// backup, and [BackupAccountMismatchException] for another account's.
   Future<MailBackupRestore> restoreBackup(Uint8List bytes) =>
       _backup.restore(bytes);
+
+  /// The emails of the active account as a ZIP archive of mbox files, one per
+  /// folder, for other mail clients. The emails are in clear. An email whose
+  /// Blossom blob is not cached is downloaded.
+  Future<MailExport> exportMail() => _backup.exportMail();
 
   // ── Sending ─────────────────────────────────────────────────────────────
 

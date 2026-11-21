@@ -12,6 +12,17 @@ class MailBackup {
   MailBackup({required this.bytes, required this.missingBlobs});
 }
 
+/// The emails of one account as a ZIP archive of mbox files, one per folder.
+class MailExport {
+  final Uint8List bytes;
+
+  /// Emails left out of [bytes]: their MIME text is neither local nor
+  /// downloadable.
+  final int missingEmails;
+
+  MailExport({required this.bytes, required this.missingEmails});
+}
+
 /// What a restore kept from a backup.
 class MailBackupRestore {
   final int events;
