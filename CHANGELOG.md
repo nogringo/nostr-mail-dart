@@ -1,3 +1,24 @@
+## 8.1.0
+
+- `exportBackup()` returns a `MailBackup` of the active account, a ZIP
+  archive in the [Nostr mail backup](https://github.com/nogringo/nostr-mail-client/blob/main/docs/backup-format.md)
+  format: the events of the NDK cache its mail and contacts are made of, and
+  the Blossom blobs of its emails and drafts. A blob missing from the
+  `BlossomCache` is downloaded, and `missingBlobs` counts those neither cached
+  nor downloadable.
+- `restoreBackup(bytes)` puts a backup of the active account back into the
+  NDK cache and the `BlossomCache`, then rebuilds the mailbox from the cache.
+  Nothing is published. The `MailBackupRestore` it returns counts what was
+  kept and what was rejected: an event with an invalid id or signature or
+  outside the backup filters, a blob whose sha256 does not match its name.
+  Contacts reach the NDK cache only, for the address book to rebuild. It
+  throws the new `InvalidBackupException` for a file that is not a readable
+  backup, and `BackupAccountMismatchException` for another account's.
+- `exportMail()` returns a `MailExport`: the emails of the active account in
+  clear, as a ZIP archive of mbox files (mboxrd), one per folder, for other
+  mail clients. An email whose blob is not cached is downloaded, and
+  `missingEmails` counts those that could not be.
+
 ## 8.0.0
 
 - The delivery of a sent email, recipient by recipient:

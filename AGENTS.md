@@ -1,7 +1,7 @@
 # nostr_mail — Agent Guide
 
 > Dart SDK for sending and receiving emails over the Nostr protocol using NIP-59 gift-wrapped messages.
-> Version: 8.0.0 | Dart SDK: ^3.12.0 | Platforms: Android, iOS, Linux, macOS, Web, Windows
+> Version: 8.1.0 | Dart SDK: ^3.12.0 | Platforms: Android, iOS, Linux, macOS, Web, Windows
 
 ---
 
@@ -19,6 +19,7 @@
 - Public email posts (signed kind 1301, optionally with BCC gift wraps)
 - Email drafts as **NIP-37** draft wraps (kind 31234, `k` 1301) holding the self-copy rumor, on the private relays ([Drafts](https://github.com/nogringo/nostr-mail-client/blob/main/docs/drafts-protocol.md))
 - Real-time inbox watching via unified `MailEvent` stream
+- Account backups, restored without publishing anything ([Backup](https://github.com/nogringo/nostr-mail-client/blob/main/docs/backup-format.md)), and an mbox export of the emails
 - Delivery of each sent email followed recipient by recipient, through the broadcast and Blossom upload queues
 
 ### Key NIPs Implemented
@@ -92,6 +93,7 @@ lib/
     │   ├── encrypted_blob.dart  # AES-GCM blob metadata
     │   ├── email_delivery.dart  # EmailDelivery, RecipientDelivery, UrlDelivery, UnreachableDelivery
     │   ├── draft.dart           # Draft: a listing entry of a saved draft
+    │   ├── mail_backup.dart     # MailBackup, MailBackupRestore, MailExport
     │   └── unwrapped_gift_wrap.dart # Seal + Rumor pair
     ├── client/
     │   ├── email_sender.dart    # Build, encrypt, send emails via GiftWraps
@@ -103,6 +105,7 @@ lib/
     │   ├── signature_image_manager.dart # Signature images: encrypted Blossom blobs, cid: inlining
     │   ├── draft_manager.dart   # saveDraft, deleteDraft, list and watch drafts (NIP-37)
     │   ├── delivery_manager.dart# watchDelivery, retryDelivery: a sent email through both queues
+    │   ├── backup_manager.dart  # exportBackup, restoreBackup, exportMail (mbox)
     │   └── relay_resolver.dart  # Shared helper: resolve DM, write & read relays (NIP-17/65)
     ├── storage/
     │   ├── schema.drift              # Tables, indexes, email_states view, FTS5 index + triggers
@@ -134,6 +137,8 @@ lib/
         ├── mime_message_cleaner.dart # removeBccHeaders()
         ├── senders_list.dart         # Senders list entries, read and written
         ├── rumor_mime_text.dart      # MIME text of a kind 1301 rumor, inline or from Blossom
+        ├── email_mime_text.dart      # Original MIME of a stored email, from its rumor or Blossom blob
+        ├── mbox.dart                 # mboxEntry(), one mboxrd message
         ├── attachment_names.dart     # File names of a MimeMessage's attachments
         └── attachment_counter.dart   # Counts attachments via MimeMessage
 
@@ -163,7 +168,7 @@ test/
 - **`client.dart`** is a thin façade. All business logic lives in the **manager classes** under `lib/src/client/`.
 - **`RelayResolver`** eliminates duplication of `_getDmRelays()` / `_getWriteRelays()` across managers.
 - **`MailSync`** (in `mail_sync.dart`) declares what the caller-provided `SyncEngine` (`sync_engine_shim_for_ndk`) must keep available, then rebuilds the local stores from the NDK cache. It never queries a relay itself.
-- **`filters.dart`** is the single source of truth for all Nostr query filters used by the SDK (8 filter categories). `MailSync` uses them both as sync declarations and as cache reads, and `WatchManager` for its subscriptions, so filters can never diverge.
+- **`filters.dart`** is the single source of truth for all Nostr query filters used by the SDK. `MailSync` uses them both as sync declarations and as cache reads, `WatchManager` for its subscriptions, and `BackupManager` to pick the events of a backup (`backupFilters`) and check those of a restore (`matchesFilter`), so filters can never diverge.
 - **Relational storage**: the schema lives in `lib/src/storage/schema.drift`. `labels` is the source of truth for an email's state: the `email_states` view derives `folder` (most recent `folder:` label; else, for received mail, `spam` when its sender is blocked and `requests` when it has no verdict; else the first user folder whose `match` holds, in display order (`sortEntries`); else `sent`/`inbox` from sender == recipient), `is_read` and `is_starred`, so nothing is copied onto the email row and a label landing before its email needs no special handling. It holds one row per label event, not per label, with the gift wrap that carried it: two devices can apply the same label before either sees the other, and removing it names every event. `matches` holds the user folders and tags whose `match` condition holds each email. It is computed in Dart, since SQLite folds the case of ASCII only: `EmailRepository.save` indexes the email it saves, and `SettingsRepository.save` rebuilds the account when the conditions change. `sender_ops` holds one row per entry of each senders list event, and the `sender_verdicts` view resolves the verdict of each sender key from them; `emails.sender_key` is computed in Dart for the same reason as `matches`. Attachment refs are rows of `attachments` (cascade on delete). Search is an FTS5 external-content index over `emails` kept by triggers, so `search()` matches words and prefixes, case and accent insensitive. `deliveries` holds one row per recipient of each email sent from this device (the gift wrap or public event, the relays it reads it from, the blob), since nothing else ties a wrap encrypted to a recipient back to its email.
 - **`EmailRecord.folder` / `isRead` / `isStarred` / `labels`** are filled on read and ignored by `save()`.
 - **Schema changes**: edit `schema.drift`, bump `NostrMailDatabase.schemaVersion`, regenerate. Any version mismatch drops and recreates every table but the raw ones (`_rawTables`: decryptions, settings, `deliveries`), which hold what no rebuild can recompute; the next pass rebuilds the others from the NDK cache.
@@ -255,6 +260,11 @@ await NostrMailClient.create({
 - `fetchPrivateSettings()`: fetch from relays, decrypt, cache
 - `getLocalPrivateSettings()` / `cachedPrivateSettings()`: read local cache (no signer needed)
 - `setPrivateSettings()`, `updatePrivateSettings(...)`: encrypt and publish. Fields this version does not know, top-level or inside a folder/tag entry, are kept on rewrite, as the spec requires
+
+**Backup:**
+- `exportBackup()`: a `MailBackup`, ZIP of the signed events of the NDK cache matching `backupFilters` and the Blossom blobs of the emails and drafts. `missingBlobs` counts blobs neither cached nor downloadable.
+- `restoreBackup(bytes)`: checks each event's id, signature and filters and each blob's sha256, saves them to the NDK cache (`saveEventIfAbsent`) and the `BlossomCache`, then `MailSync.rebuild()` replays the whole cache. Publishes nothing. Throws `InvalidBackupException` or `BackupAccountMismatchException`.
+- `exportMail()`: a `MailExport`, ZIP of mboxrd files in clear, one per reserved folder then per user folder.
 
 **NIP-59 Introspection:**
 - `getGiftWrap(emailId)`, `getSeal(emailId)`, `getRumor(emailId)`
