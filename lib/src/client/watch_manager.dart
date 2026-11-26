@@ -52,11 +52,16 @@ class WatchManager {
     return _bus.stream;
   }
 
-  /// Stop all subscriptions and close the event bus.
+  /// Stop all subscriptions. The event bus stays open: streams built on
+  /// [events], such as the count watchers, outlive an account change.
   void stopWatching() {
     _account?.cancel().ignore();
     _account = null;
     _closeSubscriptions();
+  }
+
+  void dispose() {
+    stopWatching();
     _bus.close();
   }
 

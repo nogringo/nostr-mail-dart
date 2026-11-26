@@ -142,5 +142,22 @@ void main() {
       await subA.cancel();
       await subB.cancel();
     });
+
+    test('watchUnreadCount keeps updating after stopWatching', () async {
+      await seed('i1', folder: 'inbox', isRead: false);
+
+      final emissions = <int>[];
+      final sub = user.client
+          .watchUnreadCount(folder: 'inbox')
+          .listen(emissions.add);
+      await Future.delayed(const Duration(milliseconds: 100));
+
+      user.client.stopWatching();
+      await user.client.markAsRead('i1');
+      await Future.delayed(const Duration(milliseconds: 100));
+      expect(emissions, [1, 0]);
+
+      await sub.cancel();
+    });
   });
 }

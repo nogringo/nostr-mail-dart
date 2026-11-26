@@ -1597,7 +1597,7 @@ class NostrMailClient {
   /// engine are never owned by the client: this only drops the client's
   /// interest in its sync requests.
   Future<void> dispose() async {
-    stopWatching();
+    _watch.dispose();
     _sync.dispose();
     await _schedule.dispose();
     if (_ownsBroadcastQueue) {

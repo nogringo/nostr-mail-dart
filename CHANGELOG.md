@@ -1,3 +1,11 @@
+## 8.1.1
+
+- `stopWatching()` no longer closes the event bus. A `watchUnreadCount()` or
+  `watchPendingSenderCount()` stream started before it stopped emitting and
+  kept its last value; it now keeps updating across an account change. The
+  stream `watch()` returns no longer ends on `stopWatching()`, only on
+  `dispose()`.
+
 ## 8.1.0
 
 - `exportBackup()` returns a `MailBackup` of the active account, a ZIP
