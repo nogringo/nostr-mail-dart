@@ -67,7 +67,7 @@ Future<Recipient> resolveRecipient({
     final result = await (nip05Resolver ?? ndk.nip05.resolve)(toAddress);
     return switch (result) {
       ndk_entities.Nip05Found(:final data) => NostrRecipient(
-        pubkey: data.pubKey,
+        pubkey: data.pubKey!,
         mailAddress: mailAddress,
       ),
       ndk_entities.Nip05NotFound() => SmtpRecipient.fromMailAddress(

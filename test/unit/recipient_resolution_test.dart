@@ -15,7 +15,7 @@ Ndk _newNdk() => Ndk(
 
 ndk_entities.Nip05Found _nip05Found(String pubkey, String nip05) {
   return ndk_entities.Nip05Found(
-    ndk_entities.Nip05(pubKey: pubkey, nip05: nip05),
+    ndk_entities.Nip05(pubKey: pubkey, identifier: nip05),
   );
 }
 

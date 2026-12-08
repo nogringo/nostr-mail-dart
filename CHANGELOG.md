@@ -1,3 +1,16 @@
+## 9.0.0
+
+- **Breaking**: require `ndk: ^0.11.0-dev.3`, whose changelog lists what
+  changes. `SembastCacheManager` moved to the `ndk_sembast` package, and
+  `ndk_drift` needs 0.2.1-dev.2 or later. 8.1.1 allowed this ndk version but
+  does not compile with it.
+- **Fix**: with `ndk_drift`, every send to an SMTP recipient failed with
+  `Bad state: Too many elements` once two keys of the same bridge were cached.
+  ndk now caches one key per NIP-05 identifier, and the `ndk_drift` migration
+  drops the old records.
+- `resolveRecipient` can return an `SmtpRecipient` for up to an hour after an
+  address gets its NIP-05 record: ndk now remembers that a lookup found none.
+
 ## 8.1.1
 
 - `stopWatching()` no longer closes the event bus. A `watchUnreadCount()` or

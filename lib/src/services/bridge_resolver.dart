@@ -27,7 +27,7 @@ class BridgeResolver {
 
     final result = await _resolveNip05(nip05);
     return switch (result) {
-      ndk_entities.Nip05Found(:final data) => data.pubKey,
+      ndk_entities.Nip05Found(:final data) => data.pubKey!,
       ndk_entities.Nip05ResolveNetworkError() ||
       ndk_entities.Nip05NotFound() ||
       ndk_entities.Nip05ResolveInvalidResponse() =>
