@@ -159,7 +159,11 @@ void main() {
     );
     directory.closeRequestsMessage = null;
 
-    final report = await reported.timeout(const Duration(seconds: 60));
+    await waitForBroadcasts(
+      sender.client.broadcastQueue,
+      timeout: const Duration(seconds: 60),
+    );
+    final report = await reported.timeout(const Duration(seconds: 5));
     final sent = (await sender.client.getSentEmails()).single;
     expect(report.emailId, sent.id);
     expect(report.recipientPubkey, recipientPubkey);
