@@ -19,7 +19,8 @@ import 'decrypt_blob.dart';
 /// ## Usage
 /// ```dart
 /// final email = await parseEmailEvent(
-///   event: event,
+///   event: rumor,
+///   senderPubkey: seal.pubKey,
 ///   ndk: ndk,
 ///   recipientPubkey: pubkey,
 /// );
@@ -27,6 +28,9 @@ import 'decrypt_blob.dart';
 ///
 /// ## Parameters
 /// - [event]: The unwrapped NIP-01 event (kind 1301)
+/// - [senderPubkey]: The author: the seal's pubkey for a gift-wrapped rumor,
+///   whose own pubkey proves nothing and may be random; the event's own for a
+///   signed public email
 /// - [ndk]: NDK instance for Blossom operations
 /// - [recipientPubkey]: The recipient's pubkey (for local storage metadata)
 ///
@@ -40,6 +44,7 @@ import 'decrypt_blob.dart';
 /// - MIME parsing fails
 Future<Email> parseEmailEvent({
   required Nip01Event event,
+  required String senderPubkey,
   required Ndk ndk,
   required String recipientPubkey,
   required BlossomCache blossomCache,
@@ -59,7 +64,7 @@ Future<Email> parseEmailEvent({
     decryptionKey: decryptionKey,
     decryptionNonce: decryptionNonce,
     recipientPubkey: recipientPubkey,
-    involvedPubkeys: [event.pubKey, recipientPubkey],
+    involvedPubkeys: [senderPubkey, recipientPubkey],
     defaultBlossomServers: defaultBlossomServers,
     blossomCache: blossomCache,
   );
@@ -74,7 +79,7 @@ Future<Email> parseEmailEvent({
 
   return Email(
     id: event.id,
-    senderPubkey: event.pubKey,
+    senderPubkey: senderPubkey,
     recipientPubkey: recipientPubkey,
     lightMimeText: extracted.lightMimeText,
     attachmentRefs: extracted.refs,

@@ -14,6 +14,9 @@ import 'attachment_ref.dart';
 /// `NostrMailClient.getAttachmentBytes(email, ref)`.
 class Email {
   final String id;
+
+  /// The author: the seal's signer for a gift-wrapped email, never the pubkey
+  /// its rumor names.
   final String senderPubkey;
   final String recipientPubkey;
   final bool isPublic;

@@ -54,6 +54,7 @@ void main() {
 
         final email = await parseEmailEvent(
           event: rumor,
+          senderPubkey: senderKeyPair.publicKey,
           ndk: ndk,
           recipientPubkey: recipientPubkey,
           blossomCache: await openTestBlossomCache(
@@ -84,6 +85,7 @@ void main() {
 
       final email = await parseEmailEvent(
         event: rumor,
+        senderPubkey: senderKeyPair.publicKey,
         ndk: ndk,
         recipientPubkey: recipientPubkey,
         blossomCache: await openTestBlossomCache(

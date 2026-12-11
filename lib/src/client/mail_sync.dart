@@ -478,7 +478,8 @@ class MailSync {
         );
       }
 
-      if (unwrapped.seal == null) {
+      final seal = unwrapped.seal;
+      if (seal == null) {
         final applied = await _applyWrappedLabel(unwrapped.payload, event.id);
         await _giftWraps.markStored(event.id);
         return applied;
@@ -486,7 +487,9 @@ class MailSync {
 
       final rumor = unwrapped.payload;
 
-      if (rumor.kind != emailKind) {
+      // The rumor id is the email id: a forged one would replace the email
+      // stored under it.
+      if (rumor.kind != emailKind || !Nip01Utils.isIdValid(rumor)) {
         await _giftWraps.markStored(event.id);
         return false;
       }
@@ -506,8 +509,11 @@ class MailSync {
       // gift wraps are addressed to us, so we own this row. Using the
       // rumor's first 'p' tag is wrong for cc/bcc, where it points at the
       // primary "to" recipient instead of us.
+      // Only the seal's signature proves who wrote it: the rumor's pubkey
+      // proves nothing and may be random.
       final email = await parseEmailEvent(
         event: rumor,
+        senderPubkey: seal.pubKey,
         ndk: _ndk,
         recipientPubkey: myPubkey,
         isPublic: isPublicRef,
@@ -557,6 +563,7 @@ class MailSync {
     try {
       final email = await parseEmailEvent(
         event: event,
+        senderPubkey: event.pubKey,
         ndk: _ndk,
         recipientPubkey: recipientPubkey,
         isPublic: true,

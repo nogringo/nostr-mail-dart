@@ -315,6 +315,7 @@ dart test test/integration   # mock relays and Blossom servers
 ## Security Considerations
 
 - **Gift wraps** are decrypted with the NDK signer, and every failure is classified. `permanent` (a local key that cannot open it, a malformed body) is never retried. `transient` (a relay, a Blossom server, the network) is retried on every replay. `signer` covers a remote signer answering with an error: NIP-46 carries no error taxonomy, so a user refusing and a bunker unable to decrypt are indistinguishable, and each attempt can cost an approval prompt. Those get `maxSignerAttempts` tries, then the wrap is parked until `retry(eventId)`, the user's own gesture, which ignores the cap. A wrap records its seal and rumor as soon as it yields them, so a retry resumes at the Blossom fetch instead of asking the signer again.
+- **Sender**: the sender of a gift-wrapped email is the signer of its seal. The rumor's pubkey proves nothing and may be random, so nothing reads it as the author. The rumor id is the email id, so a rumor whose id does not match its content is dropped.
 - **BCC privacy**: `removeBccHeaders()` strips `Bcc:` and `Resent-Bcc:` from MIME before sending to anyone except the sender (when `keepCopy == true`).
 - **Large emails**: Content > 32 KB is uploaded to Blossom as an AES-256-GCM encrypted blob. The event then contains only the SHA-256 hash, key, and nonce.
 - **Private settings**: Stored as NIP-78 replaceable events encrypted to self with NIP-44. Decrypted JSON is cached locally so the app can read settings without waking the bunker.

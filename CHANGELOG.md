@@ -1,14 +1,17 @@
 ## 10.0.0
 
-Resolves NIP-05 addresses with `dostr_nip05` instead of `ndk.nip05`, and no longer goes through ndk's gift wrap and Blossom helpers.
+Resolves NIP-05 addresses with `dostr_nip05` instead of `ndk.nip05`, no longer goes through ndk's gift wrap and Blossom helpers, and takes the sender of an email from its seal.
 
 ### Upgrading
 
 - Add `dostr_nip05: ^0.1.0` and pass a `Nip05Resolver` to `resolveRecipient` in place of `ndk`. Give the same one to `create` so the client looks bridges up through the same cache.
+- Pass `senderPubkey` to `parseEmailEvent`: the seal's pubkey for a gift-wrapped rumor, the event's own for a signed public email.
+- Nothing to migrate locally. The schema moves to 11 and the emails are rebuilt from the NDK cache on first open, without network or signer, each with the sender its seal proves.
 
 ### Breaking
 
 - **`resolveRecipient` takes a `nip05Resolver` instead of `ndk`.** It is a `Nip05Resolver` of `dostr_nip05`, no longer a function returning ndk's `Nip05ResolveResult`.
+- **`parseEmailEvent` takes the author as `senderPubkey`.** It took the pubkey of the event it parses, which for a gift-wrapped rumor proves nothing.
 
 ### Added
 
@@ -21,6 +24,8 @@ Resolves NIP-05 addresses with `dostr_nip05` instead of `ndk.nip05`, and no long
 
 ### Fixed
 
+- **Anyone could send an email that showed as coming from someone else.** The sender of a gift-wrapped email was the pubkey its rumor names, which whoever seals it writes freely, so a wrap sealed by one key and naming another in its rumor showed as sent by that other, and was routed on that other's sender verdict. The sender is now the signer of the seal, the only proof of who wrote the email, and a rumor may name any pubkey, a random one included.
+- **An email could be replaced by another under the same id.** The id of a rumor was taken as written and the email stored under it overwritten, so anyone who knew the id of an email in the mailbox, a Cc recipient or any reader of a public email, could change its content. A rumor whose id does not match its content is now dropped.
 - **A server serving the wrong bytes no longer loses a large email.** The bytes of a downloaded blob were cached without checking their hash: bytes from a faulty server failed to decrypt, the email was marked failed for good, and the bad bytes stayed in the cache. A blob is now downloaded with a plain `GET /<sha256>` instead of `ndk.blossom.getBlob`, and a server whose bytes do not match the sha256 is skipped for the next one.
 - **A blob is looked for on the servers of every account involved.** Only the most recent kind 10063 of the sender and recipients was used, so the servers of the others were missed. The lists of a download, and of a signature image's deletion, are now read from the NDK cache instead of being queried on NDK's bootstrap relays.
 - **Removing a signature image deletes its blob from the Blossom servers.** `ndk.blossom.deleteBlob` signed the deletion with a throwaway key whenever ndk had no `AuthHandler`, so servers refused it and the blob stayed. The deletion is now a plain `DELETE /<sha256>` signed by the account that uploaded it.
