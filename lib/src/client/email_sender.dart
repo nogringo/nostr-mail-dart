@@ -21,6 +21,7 @@ import '../storage/models/email_record.dart';
 import '../utils/attachment_extractor.dart';
 import '../utils/blob_fetcher.dart';
 import '../utils/encrypt_blob.dart';
+import '../utils/gift_wrap.dart';
 import '../utils/mime_message_cleaner.dart';
 import 'settings_manager.dart';
 import 'email_delivery.dart';
@@ -785,19 +786,23 @@ class EmailSender {
     String recipientPubkey,
     List<String> relays,
   ) async {
-    // What toGiftWrap does, split so the seal stays in hand. For a scheduled
-    // send the rumor is dated at the schedule time; ndk randomizes the seal and
-    // gift wrap in the 2 days before it, so the envelope never reveals the
-    // email was pre-built.
-    final seal = await _ndk.giftWrap.sealRumor(
-      rumor: rumor,
+    final signer = _ndk.accounts.accounts[rumor.pubKey]?.signer;
+    if (signer == null) {
+      throw NostrMailException('No account in ndk for ${rumor.pubKey}');
+    }
+    // For a scheduled send the rumor is dated at the schedule time; the seal
+    // and wrap are dated in the 2 days before it, so the envelope never
+    // reveals the email was pre-built.
+    final seal = await sealRumor(
+      rumor,
       recipientPubkey: recipientPubkey,
+      signer: signer,
     );
-    final giftWrapEvent = await GiftWrap.wrapEvent(
-      recipientPublicKey: recipientPubkey,
-      sealEvent: seal,
-      eventSignerFactory: _ndk.giftWrap.eventSignerFactory,
-      randomizeCreatedAtBefore: rumor.createdAt,
+    final giftWrapEvent = await wrapEvent(
+      seal,
+      recipientPubkey: recipientPubkey,
+      createdAtBefore: rumor.createdAt,
+      signerFactory: _ndk.config.eventSignerFactory,
     );
     return OutgoingEvent(giftWrapEvent, relays, seal: seal);
   }

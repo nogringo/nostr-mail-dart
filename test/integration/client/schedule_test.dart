@@ -4,6 +4,7 @@ import 'package:ndk/shared/nips/nip01/bip340.dart';
 import 'package:nostr_event_scheduler/nostr_event_scheduler.dart';
 import 'package:nostr_mail/nostr_mail.dart';
 import 'package:nostr_mail/src/utils/blob_fetcher.dart';
+import 'package:nostr_mail/src/utils/gift_wrap.dart';
 import 'package:test/test.dart';
 
 import '../../helpers/publish_relay_lists.dart';
@@ -101,9 +102,11 @@ void main() {
       final selfJob = pkg.jobs.firstWhere(
         (j) => j.targetEvent.getFirstTag('p') == sender.keyPair.publicKey,
       );
-      final rumor = await sender.ndk.giftWrap.fromGiftWrap(
-        giftWrap: selfJob.targetEvent,
-      );
+      final rumor = (await unwrapGiftWrap(
+        selfJob.targetEvent,
+        signer: sender.ndk.accounts.getLoggedAccount()!.signer,
+        verifier: sender.ndk.config.eventVerifier,
+      )).payload;
       expect(rumor.kind, emailKind);
       expect(rumor.createdAt, atEpoch);
 

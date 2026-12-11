@@ -8,6 +8,7 @@ import '../storage/email_repository.dart';
 import '../storage/gift_wrap_repository.dart';
 import '../storage/label_repository.dart';
 import '../storage/tombstone_repository.dart';
+import '../utils/gift_wrap.dart';
 import 'event_bus.dart';
 import 'relay_resolver.dart';
 
@@ -88,11 +89,11 @@ class LabelManager {
 
     // Signed, then wrapped without a seal to the account itself, so relays
     // see neither what is labelled nor when (nostr-mail-labels).
-    final wrap = await GiftWrap.wrapEvent(
-      recipientPublicKey: pubkey,
-      sealEvent: signed,
-      eventSignerFactory: _ndk.giftWrap.eventSignerFactory,
-      randomizeCreatedAtBefore: signed.createdAt,
+    final wrap = await wrapEvent(
+      signed,
+      recipientPubkey: pubkey,
+      createdAtBefore: signed.createdAt,
+      signerFactory: _ndk.config.eventSignerFactory,
     );
 
     // Recorded open, so the sync does not ask the signer to decrypt it again

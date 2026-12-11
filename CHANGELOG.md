@@ -1,5 +1,9 @@
 ## 9.0.1
 
+### Changed
+
+- **Gift wraps no longer go through `ndk.giftWrap`.** It wrote the decrypted seal and rumor of every wrap it opened to the NDK cache, next to the copy the mail store already keeps, and sealed with whichever account was logged in when the call landed. The SDK now seals with the signer of the email's author, opens a wrap with the signer of the account it is addressed to, and writes nothing it decrypts to the NDK cache. A seal whose signature does not hold is given up on at once, instead of after `maxSignerAttempts` with a remote signer.
+
 ### Fixed
 
 - **A server serving the wrong bytes no longer loses a large email.** The bytes of a downloaded blob were cached without checking their hash: bytes from a faulty server failed to decrypt, the email was marked failed for good, and the bad bytes stayed in the cache. A blob is now downloaded with a plain `GET /<sha256>` instead of `ndk.blossom.getBlob`, and a server whose bytes do not match the sha256 is skipped for the next one.

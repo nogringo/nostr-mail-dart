@@ -13,6 +13,9 @@ const deletionRequestKind = 5;
 /// Gift wrap event kind (NIP-59)
 const giftWrapKind = 1059;
 
+/// Seal event kind (NIP-59)
+const sealKind = 13;
+
 /// Label event kind (NIP-32)
 const labelKind = 1985;
 

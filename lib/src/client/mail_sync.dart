@@ -25,6 +25,7 @@ import 'cache_window.dart';
 import 'relay_resolver.dart';
 import 'replay_queue.dart';
 import '../utils/event_email_parser.dart';
+import '../utils/gift_wrap.dart';
 import '../utils/rumor_mime_text.dart';
 import 'event_bus.dart';
 import 'filters.dart';
@@ -467,7 +468,7 @@ class MailSync {
     try {
       var unwrapped = await _giftWraps.getUnsealed(event.id);
       if (unwrapped == null) {
-        unwrapped = await _unwrapGiftWrap(event);
+        unwrapped = await _unwrapGiftWrap(event, myPubkey);
         if (unwrapped == null) return false;
         await _giftWraps.updateUnsealed(
           giftWrapId: event.id,
@@ -943,16 +944,18 @@ class MailSync {
 
   /// A wrap is dispatched on the kind of what it carries: a seal holds an
   /// email, anything else was wrapped as is, as a label is.
-  Future<UnwrappedGiftWrap?> _unwrapGiftWrap(Nip01Event giftWrapEvent) async {
+  Future<UnwrappedGiftWrap?> _unwrapGiftWrap(
+    Nip01Event giftWrapEvent,
+    String recipientPubkey,
+  ) async {
+    final signer = _ndk.accounts.accounts[recipientPubkey]?.signer;
+    if (signer == null) return null;
     try {
-      final inner = await _ndk.giftWrap.unwrapEvent(
-        wrappedEvent: giftWrapEvent,
+      return await unwrapGiftWrap(
+        giftWrapEvent,
+        signer: signer,
+        verifier: _ndk.config.eventVerifier,
       );
-      if (inner.kind != GiftWrap.kSealEventKind) {
-        return UnwrappedGiftWrap(payload: inner);
-      }
-      final rumor = await _ndk.giftWrap.unsealRumor(sealedEvent: inner);
-      return UnwrappedGiftWrap(seal: inner, payload: rumor);
     } on SignerRequestCancelledException {
       rethrow;
     } catch (error) {

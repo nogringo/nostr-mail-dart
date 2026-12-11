@@ -14,6 +14,7 @@ import 'package:nostr_mail/src/storage/gift_wrap_repository.dart';
 import 'package:nostr_mail/src/storage/label_repository.dart';
 import 'package:nostr_mail/src/storage/sender_repository.dart';
 import 'package:nostr_mail/src/storage/tombstone_repository.dart';
+import 'package:nostr_mail/src/utils/gift_wrap.dart';
 import 'package:sembast/sembast_memory.dart' hide Filter;
 import 'package:sync_engine_shim_for_ndk/sync_engine_shim_for_ndk.dart';
 import 'package:test/test.dart';
@@ -107,11 +108,11 @@ void main() {
       final signed = event.copyWith(
         sig: Bip340.sign(event.id, (signer ?? aliceKeys).privateKey!),
       );
-      return GiftWrap.wrapEvent(
-        recipientPublicKey: alice,
-        sealEvent: signed,
-        eventSignerFactory: ndk.giftWrap.eventSignerFactory,
-        randomizeCreatedAtBefore: createdAt,
+      return wrapEvent(
+        signed,
+        recipientPubkey: alice,
+        createdAtBefore: createdAt,
+        signerFactory: ndk.config.eventSignerFactory,
       );
     }
 
