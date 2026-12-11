@@ -66,7 +66,7 @@ dart test --reporter=expanded
 
 ### Known Test Behaviours
 
-- **Every test passes**, offline, in about 15 s for the whole suite.
+- **Every test passes**, offline, in about 25 s for the whole suite.
 - Integration tests spin up local `MockRelay` WebSocket servers and `MockBlossomServer` HTTP servers, so they are self-contained.
 - `dart test` runs files in parallel: a `MockRelay` given an `explicitPort` must not share it with any other test file, or one of them fails to bind.
 - The mail store in tests is `testDatabase()` (`test/helpers/test_database.dart`), an in-memory drift database closed with the test. The sembast database the sync engine and the queues need is opened in memory under the `TestUser` id, so each user gets its own.
@@ -79,7 +79,7 @@ dart test --reporter=expanded
 lib/
 ├── nostr_mail.dart              # Public API exports
 └── src/
-    ├── client.dart              # NostrMailClient (~350 lines) — public façade
+    ├── client.dart              # NostrMailClient: public façade, plus reading, openEmail, delete and repost
     ├── constants.dart           # Event kinds, namespaces, default relays/servers
     ├── exceptions.dart          # NostrMailException hierarchy
     ├── models/
@@ -167,7 +167,7 @@ test/
 
 ### Architecture Notes
 
-- **`client.dart`** is a thin façade. All business logic lives in the **manager classes** under `lib/src/client/`.
+- **`client.dart`** wires the **manager classes** under `lib/src/client/` in `create()` and delegates to them. Reading (queries over `EmailRepository`), `openEmail`, `delete` and `repost` are still implemented there, not in a manager.
 - **`RelayResolver`** eliminates duplication of `_getDmRelays()` / `_getWriteRelays()` across managers.
 - **`MailSync`** (in `mail_sync.dart`) declares what the caller-provided `SyncEngine` (`sync_engine_shim_for_ndk`) must keep available, then rebuilds the local stores from the NDK cache. It never queries a relay itself.
 - **`filters.dart`** is the single source of truth for all Nostr query filters used by the SDK. `MailSync` uses them both as sync declarations and as cache reads, `WatchManager` for its subscriptions, and `BackupManager` to pick the events of a backup (`backupFilters`) and check those of a restore (`matchesFilter`), so filters can never diverge.
@@ -367,13 +367,13 @@ An email is bridged when its rumor carries a `mail-from` tag. Its `senderPubkey`
 
 | File | Why it matters |
 |------|----------------|
-| `lib/src/client.dart` | Public façade; delegates to all managers. |
+| `lib/src/client.dart` | Public façade: wires the managers and delegates to them, and implements reading, `openEmail`, `delete` and `repost`. |
 | `lib/src/constants.dart` | All event kinds and protocol magic values. |
 | `lib/src/client/mail_sync.dart` | Declares the sync requests, replays the NDK cache into the local stores, handles decryption. |
 | `lib/src/client/filters.dart` | Single source of truth for every Nostr query filter. |
 | `lib/src/storage/schema.drift` | The whole local schema: tables, `email_states` view, FTS5 index and triggers. |
 | `lib/src/client/relay_resolver.dart` | Shared relay lookup logic (NIP-17/65). |
-| `TODO.md` | Roadmap: local-first sync queue, label cleanup, performance caching. |
+| `TODO.md` | What is left: batch label operations, offline tests. |
 | `CHANGELOG.md` | Detailed per-version breaking changes and new features. |
 | `test/mocks/mock_relay.dart` | Very capable Nostr relay mock; reusable for any NDK-based test. |
 | `test/mocks/mock_blossom_server.dart` | Shelf-based Blossom mock on a fixed port. |
