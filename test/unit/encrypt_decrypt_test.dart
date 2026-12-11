@@ -186,5 +186,18 @@ void main() {
       // Assert
       expect(utf8.decode(decryptedData), equals(originalText));
     });
+
+    test('a blob shorter than its MAC is a FormatException', () async {
+      final encryptedBlob = await encryptBlob(Uint8List(0));
+
+      expect(
+        () => decryptBlob(
+          encryptedBytes: encryptedBlob.bytes.sublist(1),
+          key: encryptedBlob.key,
+          nonce: encryptedBlob.nonce,
+        ),
+        throwsFormatException,
+      );
+    });
   });
 }

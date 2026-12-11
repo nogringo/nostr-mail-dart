@@ -3,44 +3,31 @@ import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart';
 
-/// Decrypts data using AES-256-GCM
-/// [encryptedBytes] - the encrypted data (ciphertext + MAC)
-/// [key] - base64 encoded encryption key
-/// [nonce] - base64 encoded nonce (salt)
+/// Opens a blob made by `encryptBlob`: the ciphertext followed by its MAC,
+/// with [key] and [nonce] in base64.
+///
+/// Throws a [FormatException] for bytes shorter than the MAC.
 Future<Uint8List> decryptBlob({
   required Uint8List encryptedBytes,
   required String key,
   required String nonce,
 }) async {
   final algorithm = AesGcm.with256bits();
-
-  // Decode base64 key and nonce
-  final keyBytes = base64Decode(key);
-  final nonceBytes = base64Decode(nonce);
-
-  // Extract ciphertext and MAC (MAC is last 16 bytes)
   final macLength = algorithm.macAlgorithm.macLength;
-  final ciphertext = encryptedBytes.sublist(
-    0,
-    encryptedBytes.length - macLength,
+  if (encryptedBytes.length < macLength) {
+    throw FormatException(
+      'Encrypted blob of ${encryptedBytes.length} bytes, shorter than its '
+      '$macLength-byte MAC',
+    );
+  }
+  final macStart = encryptedBytes.length - macLength;
+  final decrypted = await algorithm.decrypt(
+    SecretBox(
+      encryptedBytes.sublist(0, macStart),
+      nonce: base64Decode(nonce),
+      mac: Mac(encryptedBytes.sublist(macStart)),
+    ),
+    secretKey: SecretKey(base64Decode(key)),
   );
-  final macBytes = encryptedBytes.sublist(encryptedBytes.length - macLength);
-
-  // Create secret key from bytes
-  final secretKey = SecretKey(keyBytes);
-
-  // Create secret box with ciphertext, nonce, and MAC
-  final secretBox = SecretBox(
-    ciphertext,
-    nonce: nonceBytes,
-    mac: Mac(macBytes),
-  );
-
-  // Decrypt the data
-  final decryptedData = await algorithm.decrypt(
-    secretBox,
-    secretKey: secretKey,
-  );
-
-  return Uint8List.fromList(decryptedData);
+  return Uint8List.fromList(decrypted);
 }
