@@ -1,3 +1,10 @@
+## 9.0.1
+
+### Fixed
+
+- **A server serving the wrong bytes no longer loses a large email.** The bytes of a downloaded blob were cached without checking their hash: bytes from a faulty server failed to decrypt, the email was marked failed for good, and the bad bytes stayed in the cache. A blob is now downloaded with a plain `GET /<sha256>` instead of `ndk.blossom.getBlob`, and a server whose bytes do not match the sha256 is skipped for the next one.
+- **A blob is looked for on the servers of every account involved.** Only the most recent kind 10063 of the sender and recipients was used, so the servers of the others were missed. The lists of a download, and of a signature image's deletion, are now read from the NDK cache instead of being queried on NDK's bootstrap relays.
+
 ## 9.0.0
 
 - **Breaking**: require `ndk: ^0.11.0-dev.3`, whose changelog lists what

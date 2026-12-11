@@ -6,6 +6,7 @@ import 'package:rxdart/rxdart.dart';
 import '../constants.dart';
 import '../models/email_delivery.dart';
 import '../storage/delivery_repository.dart';
+import '../utils/blob_fetcher.dart';
 import 'relay_resolver.dart';
 
 /// Follows a Sent email through the broadcast and Blossom upload queues.
@@ -185,7 +186,8 @@ class DeliveryManager {
     required Set<String> readers,
   }) async {
     final readable = {
-      for (final pubkey in readers) ...await _blossomServersOf(pubkey),
+      for (final pubkey in readers)
+        ...await cachedBlossomServers(_ndk.config.cache, pubkey),
       ...?_defaultBlossomServers,
       ...recommendedBlossomServers,
     }.map(_normalize).toSet();
@@ -205,19 +207,6 @@ class DeliveryManager {
             status: DeliveryStatus.pending,
             error: upload.lastErrors[url],
           ),
-    ];
-  }
-
-  Future<List<String>> _blossomServersOf(String pubkey) async {
-    final events = await _ndk.config.cache.loadEvents(
-      pubKeys: [pubkey],
-      kinds: [blossomServerListKind],
-    );
-    if (events.isEmpty) return const [];
-    final latest = events.reduce((a, b) => a.createdAt >= b.createdAt ? a : b);
-    return [
-      for (final tag in latest.tags)
-        if (tag.length > 1 && tag[0] == 'server') tag[1],
     ];
   }
 }

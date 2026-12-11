@@ -1,9 +1,12 @@
 import 'dart:typed_data';
 
 import 'package:blossom_cache/blossom_cache.dart';
+import 'package:cryptography/cryptography.dart';
+import 'package:http/http.dart' as http;
 import 'package:ndk/ndk.dart';
 
 import '../constants.dart';
+import '../exceptions.dart';
 
 /// The [BlossomCache] pin holder for [pubkey]'s blobs. Prefixed because the
 /// cache belongs to the caller and may be shared with other consumers.
@@ -18,8 +21,7 @@ String blobPinHolder(String pubkey) => 'nostr_mail:$pubkey';
 /// Slow path: download from the Blossom servers of [involvedPubkeys], then
 /// store the bytes in [cache].
 ///
-/// Throws whatever the underlying [Ndk.blossom.getBlob] call throws when no
-/// server holds the blob.
+/// Throws a [NostrMailException] when no server serves the blob.
 Future<Uint8List> fetchOrLoadEncryptedBlob({
   required String blossomHash,
   required List<String> involvedPubkeys,
@@ -35,9 +37,9 @@ Future<Uint8List> fetchOrLoadEncryptedBlob({
     return cached;
   }
 
-  final downloadResult = await ndk.blossom.getBlob(
-    sha256: blossomHash,
-    serverUrls: await _resolveBlobServers(
+  final bytes = await _download(
+    blossomHash,
+    await _resolveBlobServers(
       ndk: ndk,
       pubkeys: involvedPubkeys,
       defaultBlossomServers: defaultBlossomServers,
@@ -45,13 +47,59 @@ Future<Uint8List> fetchOrLoadEncryptedBlob({
   );
 
   await cache.put(
-    downloadResult.data,
+    bytes,
     sha256: blossomHash,
     type: 'application/octet-stream',
     pinBy: blobPinHolder(pinFor),
   );
 
-  return downloadResult.data;
+  return bytes;
+}
+
+/// BUD-01 `GET /<sha256>` on each of [servers] in turn. Bytes that do not
+/// hash to [sha256] are skipped, so a wrong server never reaches the cache.
+Future<Uint8List> _download(String sha256, List<String> servers) async {
+  final client = http.Client();
+  Object? lastError;
+  try {
+    for (final server in servers) {
+      try {
+        final response = await client.get(
+          Uri.parse('${_withoutTrailingSlash(server)}/$sha256'),
+        );
+        if (response.statusCode != 200) {
+          lastError = '$server answered HTTP ${response.statusCode}';
+          continue;
+        }
+        final bytes = response.bodyBytes;
+        if (await _sha256Hex(bytes) != sha256.toLowerCase()) {
+          lastError = '$server served bytes of another hash';
+          continue;
+        }
+        return bytes;
+      } catch (error) {
+        lastError = error;
+      }
+    }
+  } finally {
+    client.close();
+  }
+  throw NostrMailException(
+    'No Blossom server served blob $sha256. Last error: $lastError',
+  );
+}
+
+Future<String> _sha256Hex(List<int> bytes) async {
+  final hash = await Sha256().hash(bytes);
+  return hash.bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+}
+
+String _withoutTrailingSlash(String url) {
+  var trimmed = url.trim();
+  while (trimmed.endsWith('/')) {
+    trimmed = trimmed.substring(0, trimmed.length - 1);
+  }
+  return trimmed;
 }
 
 /// Build the ordered, deduplicated list of Blossom servers to query when
@@ -59,9 +107,9 @@ Future<Uint8List> fetchOrLoadEncryptedBlob({
 ///
 /// Order of priority:
 /// 1. BUD-03 published servers for every involved pubkey (sender plus
-///    recipients). Including every involved pubkey mirrors the upload
-///    policy and protects against the case where the recipient never
-///    published a list but the sender did.
+///    recipients), as the NDK cache holds them. Including every involved
+///    pubkey mirrors the upload policy and protects against the case where
+///    the recipient never published a list but the sender did.
 /// 2. [defaultBlossomServers] supplied by the consumer (typically a test
 ///    injection point, or an organization's preferred servers).
 /// 3. [recommendedBlossomServers] as a public last resort.
@@ -77,11 +125,29 @@ Future<List<String>> _resolveBlobServers({
 }) async {
   // LinkedHashSet preserves first-insertion order while deduping.
   final ordered = <String>{};
-  final published = await ndk.blossomUserServerList.getUserServerList(
-    pubkeys: pubkeys,
-  );
-  if (published != null) ordered.addAll(published);
+  for (final pubkey in pubkeys) {
+    ordered.addAll(await cachedBlossomServers(ndk.config.cache, pubkey));
+  }
   if (defaultBlossomServers != null) ordered.addAll(defaultBlossomServers);
   ordered.addAll(recommendedBlossomServers);
   return ordered.toList();
+}
+
+/// The servers of [pubkey]'s latest kind 10063 in [cache], empty when it holds
+/// none. Never queries a relay: the sync keeps the account's own list there,
+/// and the upload queue's lookups keep the others'.
+Future<List<String>> cachedBlossomServers(
+  CacheManager cache,
+  String pubkey,
+) async {
+  final events = await cache.loadEvents(
+    pubKeys: [pubkey],
+    kinds: [blossomServerListKind],
+  );
+  if (events.isEmpty) return const [];
+  final latest = events.reduce((a, b) => a.createdAt >= b.createdAt ? a : b);
+  return [
+    for (final tag in latest.tags)
+      if (tag.length > 1 && tag[0] == 'server') tag[1],
+  ];
 }

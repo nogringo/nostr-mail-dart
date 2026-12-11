@@ -133,7 +133,7 @@ class SignatureImageManager {
 
   Future<void> _deleteBlob(String key, String pubkey) async {
     final servers = {
-      ...?await _ndk.blossomUserServerList.getUserServerList(pubkeys: [pubkey]),
+      ...await cachedBlossomServers(_ndk.config.cache, pubkey),
       ..._defaultBlossomServers,
     };
     await _ndk.blossom.deleteBlob(sha256: key, serverUrls: servers.toList());
