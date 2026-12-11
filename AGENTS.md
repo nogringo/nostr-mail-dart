@@ -380,7 +380,7 @@ An email is bridged when its rumor carries a `mail-from` tag. Its `senderPubkey`
 
 - **Keep `NostrMailClient` backwards-compatible** if possible; consumers rely heavily on `send()`, `fetchRecent()`, and `watch()`.
 - **Add tests** for new storage operations in `test/unit/storage/`, and for features in a file under `test/integration/`.
-- **Update `CHANGELOG.md`** with user-visible changes.
+- **Update `CHANGELOG.md`** with user-visible changes, in the format of the releases since 4.0.0: a one-line summary under a major or minor version, then the sections that apply among `Upgrading`, `Breaking`, `Added`, `Changed` and `Fixed`, in that order, each item opening on a bold sentence. A fix starts from the symptom an app saw, not from the mechanism. One line per paragraph and per item, no hard wrap.
 - **Update `AGENTS.md`** if you change the architecture, testing patterns, or file layout.
 - **Do not commit `.qwen/` or `pubspec.lock`** (both are gitignored).
 - If you introduce a new event kind, add it to `lib/src/constants.dart` and re-export from `lib/nostr_mail.dart` only if it is public API.
