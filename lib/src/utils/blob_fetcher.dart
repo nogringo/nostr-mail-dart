@@ -64,9 +64,7 @@ Future<Uint8List> _download(String sha256, List<String> servers) async {
   try {
     for (final server in servers) {
       try {
-        final response = await client.get(
-          Uri.parse('${_withoutTrailingSlash(server)}/$sha256'),
-        );
+        final response = await client.get(blobUrl(server, sha256));
         if (response.statusCode != 200) {
           lastError = '$server answered HTTP ${response.statusCode}';
           continue;
@@ -94,12 +92,13 @@ Future<String> _sha256Hex(List<int> bytes) async {
   return hash.bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
 }
 
-String _withoutTrailingSlash(String url) {
-  var trimmed = url.trim();
+/// The BUD-01 URL of blob [sha256] on [server].
+Uri blobUrl(String server, String sha256) {
+  var trimmed = server.trim();
   while (trimmed.endsWith('/')) {
     trimmed = trimmed.substring(0, trimmed.length - 1);
   }
-  return trimmed;
+  return Uri.parse('$trimmed/$sha256');
 }
 
 /// Build the ordered, deduplicated list of Blossom servers to query when

@@ -1,6 +1,6 @@
 ## 10.0.0
 
-Resolves NIP-05 addresses with `dostr_nip05` instead of `ndk.nip05`, and seals, opens and downloads emails without ndk's gift wrap and Blossom helpers.
+Resolves NIP-05 addresses with `dostr_nip05` instead of `ndk.nip05`, and no longer goes through ndk's gift wrap and Blossom helpers.
 
 ### Upgrading
 
@@ -23,6 +23,7 @@ Resolves NIP-05 addresses with `dostr_nip05` instead of `ndk.nip05`, and seals, 
 
 - **A server serving the wrong bytes no longer loses a large email.** The bytes of a downloaded blob were cached without checking their hash: bytes from a faulty server failed to decrypt, the email was marked failed for good, and the bad bytes stayed in the cache. A blob is now downloaded with a plain `GET /<sha256>` instead of `ndk.blossom.getBlob`, and a server whose bytes do not match the sha256 is skipped for the next one.
 - **A blob is looked for on the servers of every account involved.** Only the most recent kind 10063 of the sender and recipients was used, so the servers of the others were missed. The lists of a download, and of a signature image's deletion, are now read from the NDK cache instead of being queried on NDK's bootstrap relays.
+- **Removing a signature image deletes its blob from the Blossom servers.** `ndk.blossom.deleteBlob` signed the deletion with a throwaway key whenever ndk had no `AuthHandler`, so servers refused it and the blob stayed. The deletion is now a plain `DELETE /<sha256>` signed by the account that uploaded it.
 
 ## 9.0.0
 

@@ -28,6 +28,9 @@ const metadataKind = 0;
 /// Blossom server list event kind (BUD-01/03)
 const blossomServerListKind = 10063;
 
+/// Kind of the event a Blossom request authorizes itself with (BUD-11)
+const blossomAuthorizationKind = 24242;
+
 /// Text note repost kind (NIP-18)
 const textRepostKind = 6;
 

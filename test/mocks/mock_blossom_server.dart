@@ -71,6 +71,7 @@ class MockBlossomServer {
         return Response.forbidden('Missing authorization');
       }
 
+      final String uploader;
       try {
         final authEvent = json.decode(
           utf8.decode(base64Decode(authHeader.split(' ')[1])),
@@ -78,6 +79,7 @@ class MockBlossomServer {
         if (!_verifyAuthEvent(authEvent, 'upload')) {
           return Response.forbidden('Invalid authorization event');
         }
+        uploader = authEvent['pubkey'];
       } catch (e) {
         return Response.forbidden('Invalid authorization format');
       }
@@ -93,7 +95,7 @@ class MockBlossomServer {
       _blobs[sha256] = _BlobEntry(
         data: data,
         contentType: contentType,
-        uploader: 'test_pubkey',
+        uploader: uploader,
         uploadedAt: DateTime.now(),
       );
 
@@ -164,8 +166,9 @@ class MockBlossomServer {
         return Response.forbidden('Missing authorization');
       }
 
+      final Map<String, dynamic> authEvent;
       try {
-        final authEvent = json.decode(
+        authEvent = json.decode(
           utf8.decode(base64Decode(authHeader.split(' ')[1])),
         );
 
@@ -180,6 +183,13 @@ class MockBlossomServer {
         return Response.notFound('Blob not found');
       }
 
+      final namesBlob = (authEvent['tags'] as List).any(
+        (tag) => tag.length >= 2 && tag[0] == 'x' && tag[1] == sha256,
+      );
+      if (!namesBlob || authEvent['pubkey'] != _blobs[sha256]!.uploader) {
+        return Response.forbidden('Not the uploader of this blob');
+      }
+
       _blobs.remove(sha256);
       return Response(200);
     });
@@ -192,6 +202,7 @@ class MockBlossomServer {
         return Response.forbidden('Missing authorization');
       }
 
+      final String uploader;
       try {
         final authEvent = json.decode(
           utf8.decode(base64Decode(authHeader.split(' ')[1])),
@@ -199,6 +210,7 @@ class MockBlossomServer {
         if (!_verifyAuthEvent(authEvent, 'upload')) {
           return Response.forbidden('Invalid authorization event');
         }
+        uploader = authEvent['pubkey'];
       } catch (e) {
         return Response.forbidden('Invalid authorization format');
       }
@@ -246,7 +258,7 @@ class MockBlossomServer {
           contentType:
               response.headers.contentType?.toString() ??
               'application/octet-stream',
-          uploader: 'test_pubkey',
+          uploader: uploader,
           uploadedAt: DateTime.now(),
         );
 

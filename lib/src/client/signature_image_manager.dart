@@ -12,6 +12,7 @@ import '../models/private_settings.dart';
 import '../models/signature.dart';
 import '../utils/blob_fetcher.dart';
 import '../utils/decrypt_blob.dart';
+import '../utils/delete_blob.dart';
 import '../utils/encrypt_blob.dart';
 import 'settings_manager.dart';
 
@@ -132,11 +133,13 @@ class SignatureImageManager {
   }
 
   Future<void> _deleteBlob(String key, String pubkey) async {
+    final signer = _ndk.accounts.accounts[pubkey]?.signer;
+    if (signer == null) return;
     final servers = {
       ...await cachedBlossomServers(_ndk.config.cache, pubkey),
       ..._defaultBlossomServers,
     };
-    await _ndk.blossom.deleteBlob(sha256: key, serverUrls: servers.toList());
+    await deleteBlob(sha256: key, servers: servers.toList(), signer: signer);
   }
 
   static final _imgSrc = RegExp(

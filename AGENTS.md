@@ -133,6 +133,7 @@ lib/
         ├── encrypt_blob.dart         # AES-256-GCM encryption
         ├── gift_wrap.dart            # NIP-59 seal, wrap and unwrap with an explicit signer (not ndk.giftWrap)
         ├── decrypt_blob.dart         # AES-256-GCM decryption
+        ├── delete_blob.dart          # Blossom DELETE signed by the account (not ndk.blossom)
         ├── html_to_text.dart         # htmlToText(), the text/plain a reader sees
         ├── body_preview.dart         # One-line listing snippet, no quotes or signature
         ├── mime_message_cleaner.dart # removeBccHeaders()
