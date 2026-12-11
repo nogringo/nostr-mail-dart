@@ -4,6 +4,7 @@ import 'package:blossom_cache/blossom_cache.dart';
 import 'package:blossom_upload_queue_shim_for_ndk/blossom_upload_queue_shim_for_ndk.dart';
 import 'package:blossom_upload_queue_shim_for_ndk/sembast_store.dart';
 import 'package:broadcast_queue_shim_for_ndk/broadcast_queue_shim_for_ndk.dart';
+import 'package:dostr_nip05/dostr_nip05.dart';
 import 'package:enough_mail_plus/enough_mail.dart' hide MailEvent;
 import 'package:ndk/ndk.dart';
 import 'package:nostr_event_scheduler/nostr_event_scheduler.dart';
@@ -114,6 +115,9 @@ class NostrMailClient {
   final OfflineBlossomUpload blossomUploadQueue;
   final bool _ownsBlossomUploadQueue;
 
+  final Nip05Resolver _nip05Resolver;
+  final bool _ownsNip05Resolver;
+
   final RelayResolver _relayResolver;
 
   final BlossomCache _blossomCache;
@@ -180,6 +184,10 @@ class NostrMailClient {
   /// client instantiates and starts an internal
   /// `OfflineBlossomUpload.withNdk(ndk, cache: blossomCache, db: db)` and
   /// disposes it as part of [dispose].
+  ///
+  /// [nip05Resolver] finds the `_smtp@<domain>` bridge of a send to an SMTP
+  /// recipient. Pass the app's own to share its cache; it stays yours to
+  /// close. When null, the client makes one and closes it in [dispose].
   static Future<NostrMailClient> create({
     required Ndk ndk,
     required NostrMailDatabase database,
@@ -190,6 +198,7 @@ class NostrMailClient {
     List<String>? defaultNip65Relays,
     List<String>? defaultBlossomServers,
     Map<String, String>? nip05Overrides,
+    Nip05Resolver? nip05Resolver,
     OfflineBroadcast? broadcastQueue,
     OfflineBlossomUpload? blossomUploadQueue,
     String? schedulerDvm,
@@ -244,6 +253,8 @@ class NostrMailClient {
       ownsBlossomQueue = true;
     }
 
+    final nip05 = nip05Resolver ?? Nip05Resolver();
+
     final settingsManager = SettingsManager(
       ndk,
       settingsRepo,
@@ -292,6 +303,7 @@ class NostrMailClient {
       emailRepo,
       giftWrapRepo,
       deliveryRepo,
+      nip05,
       defaultBlossomServers: defaultBlossomServers,
       nip05Overrides: nip05Overrides,
     );
@@ -378,6 +390,8 @@ class NostrMailClient {
       ownsBroadcastQueue: ownsQueue,
       blossomUploadQueue: blossomQueue,
       ownsBlossomUploadQueue: ownsBlossomQueue,
+      nip05Resolver: nip05,
+      ownsNip05Resolver: nip05Resolver == null,
       relayResolver: relayResolver,
       nip05Overrides: nip05Overrides,
     );
@@ -410,6 +424,8 @@ class NostrMailClient {
     required this._ownsBroadcastQueue,
     required this.blossomUploadQueue,
     required this._ownsBlossomUploadQueue,
+    required this._nip05Resolver,
+    required this._ownsNip05Resolver,
     required this._relayResolver,
     this._defaultBlossomServers,
     this.nip05Overrides,
@@ -1606,5 +1622,6 @@ class NostrMailClient {
     if (_ownsBlossomUploadQueue) {
       await blossomUploadQueue.dispose();
     }
+    if (_ownsNip05Resolver) _nip05Resolver.close();
   }
 }

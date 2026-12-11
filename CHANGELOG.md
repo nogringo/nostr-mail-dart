@@ -1,7 +1,22 @@
-## 9.0.1
+## 10.0.0
+
+Resolves NIP-05 addresses with `dostr_nip05` instead of `ndk.nip05`, and seals, opens and downloads emails without ndk's gift wrap and Blossom helpers.
+
+### Upgrading
+
+- Add `dostr_nip05: ^0.1.0` and pass a `Nip05Resolver` to `resolveRecipient` in place of `ndk`. Give the same one to `create` so the client looks bridges up through the same cache.
+
+### Breaking
+
+- **`resolveRecipient` takes a `nip05Resolver` instead of `ndk`.** It is a `Nip05Resolver` of `dostr_nip05`, no longer a function returning ndk's `Nip05ResolveResult`.
+
+### Added
+
+- **`create` takes a `nip05Resolver`**, which looks up the `_smtp@<domain>` bridge of a send to an SMTP recipient. Without one, the client makes its own and closes it in `dispose`.
 
 ### Changed
 
+- **NIP-05 lookups no longer go through `ndk.nip05`.** A domain that redirects, which NIP-05 forbids, or whose `nostr.json` gives anything but a hex pubkey is now a failed lookup: a send to an SMTP recipient behind such a bridge throws `BridgeResolutionException`, and `resolveRecipient` throws for such an address. What a resolver found is kept in its own cache, in memory unless it is built on a `Nip05Cache`, no longer in the NDK cache.
 - **Gift wraps no longer go through `ndk.giftWrap`.** It wrote the decrypted seal and rumor of every wrap it opened to the NDK cache, next to the copy the mail store already keeps, and sealed with whichever account was logged in when the call landed. The SDK now seals with the signer of the email's author, opens a wrap with the signer of the account it is addressed to, and writes nothing it decrypts to the NDK cache. A seal whose signature does not hold is given up on at once, instead of after `maxSignerAttempts` with a remote signer.
 
 ### Fixed

@@ -1,55 +1,64 @@
+import 'package:dostr_nip05/dostr_nip05.dart';
 import 'package:dostr_nip19/dostr_nip19.dart';
-import 'package:ndk/entities.dart' as ndk_entities;
-import 'package:ndk/ndk.dart';
 import 'package:ndk/shared/nips/nip01/bip340.dart';
 import 'package:nostr_mail/nostr_mail.dart';
 import 'package:nostr_mail/src/services/bridge_resolver.dart';
 import 'package:test/test.dart';
 
-Ndk _newNdk() => Ndk(
-  NdkConfig(
-    eventVerifier: Bip340EventVerifier(),
-    cache: MemCacheManager(),
-    bootstrapRelays: [],
-  ),
-);
+/// Answers every identifier with [answer]: a [Nip05] is found, null is not
+/// found, a [FormatException] is an invalid response, any other exception a
+/// network error.
+class _FakeNip05Repository implements Nip05Repository {
+  final Nip05? Function(String identifier) answer;
+  final List<String> requested = [];
 
-ndk_entities.Nip05Found _nip05Found(String pubkey, String nip05) {
-  return ndk_entities.Nip05Found(
-    ndk_entities.Nip05(pubKey: pubkey, identifier: nip05),
-  );
+  _FakeNip05Repository(this.answer);
+
+  @override
+  Future<Nip05?> fetchNip05(
+    String identifier, {
+    Future<void>? abortTrigger,
+  }) async {
+    requested.add(identifier);
+    return answer(identifier);
+  }
 }
 
-void main() {
-  group('BridgeResolver', () {
-    late List<String> resolvedIdentifiers;
+Nip05 _nip05(String pubkey, String identifier) =>
+    Nip05(identifier: identifier, pubkey: pubkey);
 
-    BridgeResolver resolverReturning(ndk_entities.Nip05ResolveResult result) {
-      return BridgeResolver.withNip05Resolver(
-        resolveNip05: (identifier) async {
-          resolvedIdentifiers.add(identifier);
-          return result;
-        },
-      );
+void main() {
+  const bridgePubkey =
+      '1111111111111111111111111111111111111111111111111111111111111111';
+  const alicePubkey =
+      '2222222222222222222222222222222222222222222222222222222222222222';
+
+  group('BridgeResolver', () {
+    late _FakeNip05Repository repository;
+
+    BridgeResolver resolverAnswering(
+      Nip05? Function(String identifier) answer, {
+      Map<String, String>? nip05Overrides,
+    }) {
+      repository = _FakeNip05Repository(answer);
+      final nip05 = Nip05Resolver(nip05Repository: repository);
+      addTearDown(nip05.close);
+      return BridgeResolver(nip05, nip05Overrides: nip05Overrides);
     }
 
-    setUp(() {
-      resolvedIdentifiers = [];
-    });
-
     test('resolveBridgePubkey returns pubkey for valid response', () async {
-      final resolver = resolverReturning(
-        _nip05Found('bridge-pubkey-123', '_smtp@example.com'),
+      final resolver = resolverAnswering(
+        (identifier) => _nip05(bridgePubkey, identifier),
       );
 
       final pubkey = await resolver.resolveBridgePubkey('example.com');
 
-      expect(pubkey, 'bridge-pubkey-123');
-      expect(resolvedIdentifiers, ['_smtp@example.com']);
+      expect(pubkey, bridgePubkey);
+      expect(repository.requested, ['_smtp@example.com']);
     });
 
     test('resolveBridgePubkey throws when bridge is not found', () async {
-      final resolver = resolverReturning(const ndk_entities.Nip05NotFound());
+      final resolver = resolverAnswering((_) => null);
 
       expect(
         () => resolver.resolveBridgePubkey('example.com'),
@@ -60,8 +69,8 @@ void main() {
     test(
       'resolveBridgePubkey throws BridgeResolutionException on fetch error',
       () async {
-        final resolver = resolverReturning(
-          ndk_entities.Nip05ResolveNetworkError(Exception('socket closed')),
+        final resolver = resolverAnswering(
+          (_) => throw Exception('socket closed'),
         );
 
         await expectLater(
@@ -72,8 +81,8 @@ void main() {
     );
 
     test('resolveBridgePubkey throws for invalid NIP-05 response', () async {
-      final resolver = resolverReturning(
-        ndk_entities.Nip05ResolveInvalidResponse(Exception('bad json')),
+      final resolver = resolverAnswering(
+        (_) => throw const FormatException('bad json'),
       );
 
       expect(
@@ -83,29 +92,29 @@ void main() {
     });
 
     test('resolveNip05 returns pubkey for valid identifier', () async {
-      final resolver = resolverReturning(
-        _nip05Found('alice-pubkey-456', 'alice@example.com'),
+      final resolver = resolverAnswering(
+        (identifier) => _nip05(alicePubkey, identifier),
       );
 
       final pubkey = await resolver.resolveNip05('alice@example.com');
 
-      expect(pubkey, 'alice-pubkey-456');
-      expect(resolvedIdentifiers, ['alice@example.com']);
+      expect(pubkey, alicePubkey);
+      expect(repository.requested, ['alice@example.com']);
     });
 
     test('resolveNip05 returns null for invalid identifier format', () async {
-      final resolver = resolverReturning(
-        _nip05Found('unused-pubkey', 'unused@example.com'),
+      final resolver = resolverAnswering(
+        (identifier) => _nip05(alicePubkey, identifier),
       );
 
       final result = await resolver.resolveNip05('invalid-no-at-sign');
 
       expect(result, isNull);
-      expect(resolvedIdentifiers, isEmpty);
+      expect(repository.requested, isEmpty);
     });
 
     test('resolveNip05 returns null when identifier is not found', () async {
-      final resolver = resolverReturning(const ndk_entities.Nip05NotFound());
+      final resolver = resolverAnswering((_) => null);
 
       final result = await resolver.resolveNip05('user@example.com');
 
@@ -113,8 +122,8 @@ void main() {
     });
 
     test('resolveNip05 returns null for invalid NIP-05 response', () async {
-      final resolver = resolverReturning(
-        ndk_entities.Nip05ResolveInvalidResponse(Exception('bad json')),
+      final resolver = resolverAnswering(
+        (_) => throw const FormatException('bad json'),
       );
 
       final result = await resolver.resolveNip05('missing@example.com');
@@ -123,8 +132,8 @@ void main() {
     });
 
     test('resolveNip05 returns null on fetch error', () async {
-      final resolver = resolverReturning(
-        ndk_entities.Nip05ResolveNetworkError(Exception('CORS blocked')),
+      final resolver = resolverAnswering(
+        (_) => throw Exception('CORS blocked'),
       );
 
       final result = await resolver.resolveNip05('user@example.com');
@@ -142,11 +151,8 @@ void main() {
         final exampleBridgePubkey =
             '3333333333333333333333333333333333333333333333333333333333333333';
 
-        final resolver = BridgeResolver.withNip05Resolver(
-          resolveNip05: (identifier) async {
-            resolvedIdentifiers.add(identifier);
-            throw StateError('override should not call NDK resolver');
-          },
+        final resolver = resolverAnswering(
+          (_) => throw StateError('override should not reach the network'),
           nip05Overrides: {
             '_smtp@gmail.com': gmailBridgePubkey,
             'bob@primal.net': primalUserPubkey,
@@ -163,7 +169,7 @@ void main() {
           await resolver.resolveNip05('_smtp@example.com'),
           exampleBridgePubkey,
         );
-        expect(resolvedIdentifiers, isEmpty);
+        expect(repository.requested, isEmpty);
       },
     );
   });
@@ -173,41 +179,57 @@ void main() {
     final npub = Npub(keyPair.publicKey).encode();
     final nip05Pubkey =
         'b22b06b051fd5232966a9344a634d956c3dc33a7f5ecdcad9ed11ddc4120a7f2';
-    late Ndk ndk;
+
+    Nip05Resolver nip05Answering(Nip05? Function(String identifier) answer) {
+      final nip05 = Nip05Resolver(
+        nip05Repository: _FakeNip05Repository(answer),
+      );
+      addTearDown(nip05.close);
+      return nip05;
+    }
+
+    late Nip05Resolver offline;
 
     setUp(() {
-      ndk = _newNdk();
-      addTearDown(ndk.destroy);
+      offline = nip05Answering(
+        (_) => throw StateError('no NIP-05 lookup expected'),
+      );
     });
 
     group('raw address', () {
       test('npub@domain', () async {
         final result = await resolveRecipient(
           to: '$npub@example.com',
-          ndk: ndk,
+          nip05Resolver: offline,
         );
         expect((result as NostrRecipient).pubkey, keyPair.publicKey);
       });
 
       test('npub@nostr', () async {
-        final result = await resolveRecipient(to: '$npub@nostr', ndk: ndk);
+        final result = await resolveRecipient(
+          to: '$npub@nostr',
+          nip05Resolver: offline,
+        );
         expect((result as NostrRecipient).pubkey, keyPair.publicKey);
       });
 
       test('npub', () async {
-        final result = await resolveRecipient(to: npub, ndk: ndk);
+        final result = await resolveRecipient(to: npub, nip05Resolver: offline);
         expect((result as NostrRecipient).pubkey, keyPair.publicKey);
       });
 
       test('pubkey', () async {
-        final result = await resolveRecipient(to: keyPair.publicKey, ndk: ndk);
+        final result = await resolveRecipient(
+          to: keyPair.publicKey,
+          nip05Resolver: offline,
+        );
         expect((result as NostrRecipient).pubkey, keyPair.publicKey);
       });
 
       test('nip05', () async {
         final result = await resolveRecipient(
           to: 'russell@uid.ovh',
-          ndk: ndk,
+          nip05Resolver: offline,
           nip05Overrides: {'russell@uid.ovh': nip05Pubkey},
         );
         expect((result as NostrRecipient).pubkey, nip05Pubkey);
@@ -218,7 +240,7 @@ void main() {
       test('npub@domain', () async {
         final result = await resolveRecipient(
           to: 'Bob <$npub@example.com>',
-          ndk: ndk,
+          nip05Resolver: offline,
         );
         expect((result as NostrRecipient).pubkey, keyPair.publicKey);
       });
@@ -226,7 +248,7 @@ void main() {
       test('npub@nostr', () async {
         final result = await resolveRecipient(
           to: 'Bob <$npub@nostr>',
-          ndk: ndk,
+          nip05Resolver: offline,
         );
         expect((result as NostrRecipient).pubkey, keyPair.publicKey);
       });
@@ -234,7 +256,7 @@ void main() {
       test('nip05', () async {
         final result = await resolveRecipient(
           to: 'Bob <russell@uid.ovh>',
-          ndk: ndk,
+          nip05Resolver: offline,
           nip05Overrides: {'russell@uid.ovh': nip05Pubkey},
         );
         expect((result as NostrRecipient).pubkey, nip05Pubkey);
@@ -245,9 +267,9 @@ void main() {
       test('NIP-05 found resolves to a NostrRecipient', () async {
         final result = await resolveRecipient(
           to: 'alice@example.com',
-          ndk: ndk,
-          nip05Resolver: (_) async =>
-              _nip05Found(nip05Pubkey, 'alice@example.com'),
+          nip05Resolver: nip05Answering(
+            (identifier) => _nip05(nip05Pubkey, identifier),
+          ),
         );
         expect(result, isA<NostrRecipient>());
         expect((result as NostrRecipient).pubkey, nip05Pubkey);
@@ -256,8 +278,7 @@ void main() {
       test('NIP-05 not found resolves to an SmtpRecipient', () async {
         final result = await resolveRecipient(
           to: 'bob@example.com',
-          ndk: ndk,
-          nip05Resolver: (_) async => const ndk_entities.Nip05NotFound(),
+          nip05Resolver: nip05Answering((_) => null),
         );
         expect(result, isA<SmtpRecipient>());
         expect((result as SmtpRecipient).email, 'bob@example.com');
@@ -267,9 +288,19 @@ void main() {
         expect(
           resolveRecipient(
             to: 'bob@example.com',
-            ndk: ndk,
-            nip05Resolver: (_) async =>
-                ndk_entities.Nip05ResolveNetworkError(Exception('offline')),
+            nip05Resolver: nip05Answering((_) => throw Exception('offline')),
+          ),
+          throwsA(isA<NostrMailException>()),
+        );
+      });
+
+      test('invalid NIP-05 response throws instead of routing to a bridge', () {
+        expect(
+          resolveRecipient(
+            to: 'bob@example.com',
+            nip05Resolver: nip05Answering(
+              (_) => throw const FormatException('bad json'),
+            ),
           ),
           throwsA(isA<NostrMailException>()),
         );

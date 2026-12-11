@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:blossom_cache/blossom_cache.dart';
 import 'package:blossom_upload_queue_shim_for_ndk/blossom_upload_queue_shim_for_ndk.dart';
 import 'package:broadcast_queue_shim_for_ndk/broadcast_queue_shim_for_ndk.dart';
+import 'package:dostr_nip05/dostr_nip05.dart';
 import 'package:dostr_nip19/dostr_nip19.dart';
 import 'package:enough_mail_plus/enough_mail.dart';
 import 'package:ndk/ndk.dart';
@@ -40,6 +41,7 @@ class EmailSender {
   final GiftWrapRepository _giftWrapRepo;
   final DeliveryRepository _deliveryRepo;
   final List<String> _defaultBlossomServers;
+  final Nip05Resolver _nip05;
   final Map<String, String>? nip05Overrides;
 
   EmailSender(
@@ -51,7 +53,8 @@ class EmailSender {
     this._blossomCache,
     this._emailRepo,
     this._giftWrapRepo,
-    this._deliveryRepo, {
+    this._deliveryRepo,
+    this._nip05, {
     List<String>? defaultBlossomServers,
     this.nip05Overrides,
   }) : _parser = EmailParser(),
@@ -310,7 +313,7 @@ class EmailSender {
         );
       }
       final bridgePubkey = await BridgeResolver(
-        ndk: _ndk,
+        _nip05,
         nip05Overrides: nip05Overrides,
       ).resolveBridgePubkey(fromAddress.split('@').last);
       rcptToByBridge[bridgePubkey] = smtpEmails;

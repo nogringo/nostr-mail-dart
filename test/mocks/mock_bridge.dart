@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
+import 'package:dostr_nip05/dostr_nip05.dart';
 import 'package:enough_mail_plus/enough_mail.dart';
 import 'package:ndk/ndk.dart';
 import 'package:ndk/shared/nips/nip01/bip340.dart';
@@ -29,6 +30,7 @@ class MockBridge {
   late Database db;
   late SyncEngine syncEngine;
   late NostrMailClient client;
+  final nip05Resolver = Nip05Resolver();
 
   final Map<String, List<MimeMessage>> mailboxes = {};
 
@@ -90,6 +92,7 @@ class MockBridge {
       defaultNip65Relays: defaultDmRelays,
       defaultBlossomServers: defaultBlossomServers,
       nip05Overrides: nip05Overrides,
+      nip05Resolver: nip05Resolver,
     );
 
     _emailSubscription = client.onEmail.listen((email) async {
@@ -120,6 +123,7 @@ class MockBridge {
     await ndk.destroy();
     await database.close();
     await db.close();
+    nip05Resolver.close();
   }
 
   Future<void> receiveMailFromSmtp(
@@ -130,7 +134,7 @@ class MockBridge {
       for (final a in addrs ?? const <MailAddress>[])
         await resolveRecipient(
           to: a.encode(),
-          ndk: ndk,
+          nip05Resolver: nip05Resolver,
           nip05Overrides: nip05Overrides,
         ),
     ];

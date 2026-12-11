@@ -1,14 +1,9 @@
+import 'package:dostr_nip05/dostr_nip05.dart';
 import 'package:dostr_nip19/dostr_nip19.dart';
 import 'package:enough_mail_plus/enough_mail.dart';
-import 'package:ndk/entities.dart' as ndk_entities;
-import 'package:ndk/ndk.dart';
 
 import '../exceptions.dart';
 import '../models/recipient.dart';
-
-/// Resolves a NIP-05 identifier to a typed result. Injectable for tests.
-typedef NdkNip05Resolver =
-    Future<ndk_entities.Nip05ResolveResult> Function(String identifier);
 
 /// Classify a recipient address into an explicit [Recipient].
 ///
@@ -24,9 +19,8 @@ typedef NdkNip05Resolver =
 ///     recipient to the SMTP bridge.
 Future<Recipient> resolveRecipient({
   required String to,
-  required Ndk ndk,
+  required Nip05Resolver nip05Resolver,
   Map<String, String>? nip05Overrides,
-  NdkNip05Resolver? nip05Resolver,
 }) async {
   // Accept formatted addresses ("Name" <address>); fall back to the raw value.
   String toAddress = to;
@@ -65,17 +59,14 @@ Future<Recipient> resolveRecipient({
       );
     }
 
-    final result = await (nip05Resolver ?? ndk.nip05.resolve)(toAddress);
+    final result = await nip05Resolver.resolve(toAddress);
     return switch (result) {
-      ndk_entities.Nip05Found(:final data) => NostrRecipient(
-        pubkey: data.pubKey!,
+      Nip05Found(:final data) => NostrRecipient(
+        pubkey: data.pubkey,
         mailAddress: mailAddress,
       ),
-      ndk_entities.Nip05NotFound() => SmtpRecipient.fromMailAddress(
-        mailAddress,
-      ),
-      ndk_entities.Nip05ResolveNetworkError() ||
-      ndk_entities.Nip05ResolveInvalidResponse() => throw NostrMailException(
+      Nip05NotFound() => SmtpRecipient.fromMailAddress(mailAddress),
+      Nip05ResolveError() => throw NostrMailException(
         'Cannot classify "$toAddress": its NIP-05 lookup failed. Pass an '
         'explicit NostrRecipient or SmtpRecipient instead of a raw address.',
       ),

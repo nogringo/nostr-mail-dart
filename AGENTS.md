@@ -1,7 +1,7 @@
 # nostr_mail — Agent Guide
 
 > Dart SDK for sending and receiving emails over the Nostr protocol using NIP-59 gift-wrapped messages.
-> Version: 9.0.1 | Dart SDK: ^3.12.0 | Platforms: Android, iOS, Linux, macOS, Web, Windows
+> Version: 10.0.0 | Dart SDK: ^3.12.0 | Platforms: Android, iOS, Linux, macOS, Web, Windows
 
 ---
 
@@ -129,7 +129,7 @@ lib/
     │   └── bridge_resolver.dart # NIP-05 lookup for bridges & users
     └── utils/
         ├── event_email_parser.dart   # Parses kind 1301 → Email (inline or Blossom)
-        ├── recipient_resolver.dart   # npub / hex / NIP-05 / bridge resolution
+        ├── recipient_resolver.dart   # npub / hex / NIP-05 (dostr_nip05, not ndk.nip05) / bridge resolution
         ├── encrypt_blob.dart         # AES-256-GCM encryption
         ├── gift_wrap.dart            # NIP-59 seal, wrap and unwrap with an explicit signer (not ndk.giftWrap)
         ├── decrypt_blob.dart         # AES-256-GCM decryption
@@ -197,6 +197,7 @@ await NostrMailClient.create({
   List<String>? defaultNip65Relays, // write relays of an account with no NIP-65; never where an account receives
   List<String>? defaultBlossomServers,
   Map<String, String>? nip05Overrides, // For testing / local resolution
+  Nip05Resolver? nip05Resolver,   // dostr_nip05, looks bridges up; the client closes the one it makes
   OfflineBroadcast? broadcastQueue,
   OfflineBlossomUpload? blossomUploadQueue,
   String? schedulerDvm,

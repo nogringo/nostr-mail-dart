@@ -1,4 +1,5 @@
 import 'package:blossom_cache/blossom_cache.dart';
+import 'package:dostr_nip05/dostr_nip05.dart';
 import 'package:dostr_nip19/dostr_nip19.dart';
 import 'package:drift/native.dart';
 import 'package:enough_mail_plus/enough_mail.dart';
@@ -48,12 +49,17 @@ void main() async {
   // and `WasmDatabase.open(...)` on web, and closes it after `dispose()`.
   final database = NostrMailDatabase(NativeDatabase.memory());
 
+  // Resolves NIP-05 addresses, and the `_smtp@<domain>` bridge of a send to a
+  // legacy address. Share it with the client so both use the same cache.
+  final nip05Resolver = Nip05Resolver();
+
   final client = await NostrMailClient.create(
     ndk: ndk,
     database: database,
     db: db,
     blossomCache: blossomCache,
     syncEngine: syncEngine,
+    nip05Resolver: nip05Resolver,
   );
 
   // The sync engine keeps the ndk cache filled and revisits it on its own, so
@@ -106,7 +112,10 @@ void main() async {
   // Resolve a raw address (npub / NIP-05) into a Recipient, then send. This
   // throws if a NIP-05 lookup fails, so a Nostr user is never misrouted to a
   // bridge.
-  final alice = await resolveRecipient(to: 'alice@nostr.directory', ndk: ndk);
+  final alice = await resolveRecipient(
+    to: 'alice@nostr.directory',
+    nip05Resolver: nip05Resolver,
+  );
   await client.send(
     to: [alice],
     subject: 'Hello Alice!',

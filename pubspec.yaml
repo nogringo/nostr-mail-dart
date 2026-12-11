@@ -1,6 +1,6 @@
 name: nostr_mail
 description: A Dart SDK for sending and receiving emails over the Nostr protocol using NIP-59 gift-wrapped messages.
-version: 9.0.1
+version: 10.0.0
 repository: https://github.com/nogringo/nostr-mail-dart
 homepage: https://github.com/nogringo/nostr-mail-dart
 issue_tracker: https://github.com/nogringo/nostr-mail-dart/issues
@@ -40,6 +40,7 @@ dependencies:
   url_set_for_ndk: ^0.2.1
   archive: ^4.7.1
   dostr_nip19: ^0.1.0
+  dostr_nip05: ^0.1.0
 
 dev_dependencies:
   bip340: ^0.3.1
