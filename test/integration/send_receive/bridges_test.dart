@@ -1,5 +1,5 @@
 import 'package:enough_mail_plus/enough_mail.dart';
-import 'package:ndk/shared/nips/nip19/nip19.dart';
+import 'package:dostr_nip19/dostr_nip19.dart';
 import 'package:nostr_mail/nostr_mail.dart';
 import 'package:test/test.dart';
 
@@ -36,7 +36,7 @@ void main() {
         await user.client.send(
           from: MailAddress(
             null,
-            '${Nip19.encodePubKey(user.keyPair.publicKey)}@bridge.com',
+            '${Npub(user.keyPair.publicKey).encode()}@bridge.com',
           ),
           to: [SmtpRecipient('alice@gmail.com')],
           subject: 'subject',
@@ -74,7 +74,7 @@ void main() {
         addTearDown(() async => await user.destroy());
 
         final fromAddress =
-            '${Nip19.encodePubKey(user.keyPair.publicKey)}@bridge.com';
+            '${Npub(user.keyPair.publicKey).encode()}@bridge.com';
 
         await user.client.send(
           from: MailAddress(null, fromAddress),
@@ -129,7 +129,7 @@ void main() {
         addTearDown(() async => await user.destroy());
 
         final fromAddress =
-            '${Nip19.encodePubKey(user.keyPair.publicKey)}@bridge.com';
+            '${Npub(user.keyPair.publicKey).encode()}@bridge.com';
         final publicRecipient = await listedKeyPair([relay.url]);
 
         await user.client.send(
@@ -184,7 +184,7 @@ void main() {
         ..to = [
           MailAddress(
             null,
-            '${Nip19.encodePubKey(user.keyPair.publicKey)}@bridge.com',
+            '${Npub(user.keyPair.publicKey).encode()}@bridge.com',
           ),
         ]
         ..subject = 'Hello from SMTP'

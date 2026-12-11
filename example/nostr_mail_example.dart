@@ -1,4 +1,5 @@
 import 'package:blossom_cache/blossom_cache.dart';
+import 'package:dostr_nip19/dostr_nip19.dart';
 import 'package:drift/native.dart';
 import 'package:enough_mail_plus/enough_mail.dart';
 import 'package:idb_shim/idb_client_memory.dart';
@@ -116,7 +117,7 @@ void main() async {
   await client.send(
     from: MailAddress(
       null,
-      '${Nip19.encodePubKey(keyPair.publicKey)}@bridge.example',
+      '${Npub(keyPair.publicKey).encode()}@bridge.example',
     ),
     to: [SmtpRecipient('bob@gmail.com')],
     subject: 'Hello from Nostr!',

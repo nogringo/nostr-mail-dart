@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:blossom_cache/blossom_cache.dart';
 import 'package:blossom_upload_queue_shim_for_ndk/blossom_upload_queue_shim_for_ndk.dart';
 import 'package:broadcast_queue_shim_for_ndk/broadcast_queue_shim_for_ndk.dart';
+import 'package:dostr_nip19/dostr_nip19.dart';
 import 'package:enough_mail_plus/enough_mail.dart';
 import 'package:ndk/ndk.dart';
 
@@ -125,7 +126,7 @@ class EmailSender {
       if (cached?.identities != null && cached!.identities!.isNotEmpty) {
         finalFrom = cached.identities!.first;
       } else {
-        final senderNpub = Nip19.encodePubKey(senderPubkey);
+        final senderNpub = Npub(senderPubkey).encode();
         finalFrom = MailAddress(null, '$senderNpub@nostr');
       }
     }

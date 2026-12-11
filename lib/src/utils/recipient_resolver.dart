@@ -1,3 +1,4 @@
+import 'package:dostr_nip19/dostr_nip19.dart';
 import 'package:enough_mail_plus/enough_mail.dart';
 import 'package:ndk/entities.dart' as ndk_entities;
 import 'package:ndk/ndk.dart';
@@ -41,7 +42,7 @@ Future<Recipient> resolveRecipient({
   if (toAddress.startsWith('npub1')) {
     try {
       return NostrRecipient(
-        pubkey: Nip19.decode(bech32Part),
+        pubkey: Npub.decode(bech32Part).pubkey,
         mailAddress: mailAddress,
       );
     } catch (_) {

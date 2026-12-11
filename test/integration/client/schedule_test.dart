@@ -1,4 +1,4 @@
-import 'package:ndk/ndk.dart';
+import 'package:dostr_nip19/dostr_nip19.dart';
 import 'package:ndk/entities.dart' show ReadWriteMarker;
 import 'package:ndk/shared/nips/nip01/bip340.dart';
 import 'package:nostr_event_scheduler/nostr_event_scheduler.dart';
@@ -56,7 +56,7 @@ void main() {
       expect(scheduled.isPublic, isFalse);
       expect(
         scheduled.to,
-        contains('${Nip19.encodePubKey(recipient.publicKey)}@nostr'),
+        contains('${Npub(recipient.publicKey).encode()}@nostr'),
       );
       expect(scheduled.bodyPreview, contains('see you monday'));
 

@@ -1,3 +1,4 @@
+import 'package:dostr_nip19/dostr_nip19.dart';
 import 'package:ndk/entities.dart' as ndk_entities;
 import 'package:ndk/ndk.dart';
 import 'package:ndk/shared/nips/nip01/bip340.dart';
@@ -169,7 +170,7 @@ void main() {
 
   group('resolveRecipient', () {
     final keyPair = Bip340.generatePrivateKey();
-    final npub = Nip19.encodePubKey(keyPair.publicKey);
+    final npub = Npub(keyPair.publicKey).encode();
     final nip05Pubkey =
         'b22b06b051fd5232966a9344a634d956c3dc33a7f5ecdcad9ed11ddc4120a7f2';
     late Ndk ndk;

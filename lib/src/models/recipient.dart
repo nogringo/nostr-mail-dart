@@ -1,5 +1,5 @@
 import 'package:enough_mail_plus/enough_mail.dart';
-import 'package:ndk/shared/nips/nip19/nip19.dart';
+import 'package:dostr_nip19/dostr_nip19.dart';
 
 /// A send recipient whose transport - native Nostr or SMTP bridge - is decided
 /// by the caller. Passing recipients explicitly means the send path never has
@@ -17,7 +17,7 @@ class NostrRecipient extends Recipient {
 
   /// Build from a pubkey alone, deriving `<npub>@nostr` as the display address.
   NostrRecipient.fromPubkey(this.pubkey)
-    : mailAddress = MailAddress(null, '${Nip19.encodePubKey(pubkey)}@nostr');
+    : mailAddress = MailAddress(null, '${Npub(pubkey).encode()}@nostr');
 
   final String pubkey;
 

@@ -1,5 +1,5 @@
+import 'package:dostr_nip19/dostr_nip19.dart';
 import 'package:enough_mail_plus/enough_mail.dart';
-import 'package:ndk/ndk.dart';
 import 'package:nostr_mail/nostr_mail.dart';
 import 'package:test/test.dart';
 
@@ -43,7 +43,7 @@ void main() {
         await bcc2User.destroy();
       });
 
-      String npub(String pubkey) => Nip19.encodePubKey(pubkey);
+      String npub(String pubkey) => Npub(pubkey).encode();
 
       await fromUser.client.send(
         to: [NostrRecipient.fromPubkey(toUser.keyPair.publicKey)],
