@@ -484,6 +484,8 @@ class MailSync {
           seal: unwrapped.seal,
           rumor: unwrapped.payload,
         );
+      } else {
+        await _forgetNdkDecryptions(event.id, unwrapped, myPubkey);
       }
 
       final seal = unwrapped.seal;
@@ -1083,6 +1085,24 @@ class MailSync {
   }
 
   // ── Gift wrap helpers ───────────────────────────────────────────────────
+
+  /// `ndk.giftWrap`, used before 10.0.0, kept a plaintext of each wrap and
+  /// seal it opened in the NDK cache, which nothing reads any more.
+  Future<void> _forgetNdkDecryptions(
+    String wrapId,
+    UnwrappedGiftWrap unwrapped,
+    String viewer,
+  ) async {
+    final cache = _ndk.config.cache;
+    final seal = unwrapped.seal;
+    await Future.wait([
+      for (final id in [wrapId, if (seal != null) seal.id])
+        cache.removeDecryptedEventPayloadRecord(
+          eventId: id,
+          viewerPubKey: viewer,
+        ),
+    ]);
+  }
 
   /// A wrap is dispatched on the kind of what it carries: a seal holds an
   /// email, anything else was wrapped as is, as a label is.

@@ -28,8 +28,8 @@ class GiftWrapRepository {
           GiftWrapsCompanion.insert(
             id: event.id,
             recipientPubkey: recipientPubkey,
-            event: _encode(event),
             stage: GiftWrapStage.saved.name,
+            event: Value(_encode(event)),
           ),
         );
     return const GiftWrapProgress(stage: GiftWrapStage.saved);
@@ -50,8 +50,8 @@ class GiftWrapRepository {
             GiftWrapsCompanion.insert(
               id: event.id,
               recipientPubkey: recipientPubkey,
-              event: _encode(event),
               stage: _stored,
+              event: const Value(null),
             ),
           );
       await _db
@@ -154,10 +154,15 @@ class GiftWrapRepository {
     );
   }
 
-  /// Mark a gift wrap as fully processed. Terminal: nothing reopens it.
+  /// Mark a gift wrap as fully processed. Terminal: nothing reopens it, so
+  /// its copy of the event goes.
   Future<void> markStored(String eventId) async {
     await (_db.update(_db.giftWraps)..where((w) => w.id.equals(eventId))).write(
-      GiftWrapsCompanion(stage: Value(_stored), failure: const Value(null)),
+      GiftWrapsCompanion(
+        stage: Value(_stored),
+        failure: const Value(null),
+        event: const Value(null),
+      ),
     );
   }
 
@@ -242,8 +247,9 @@ class GiftWrapRepository {
     String? recipientPubkey,
   }) async {
     final row = await _row(eventId, recipientPubkey: recipientPubkey);
-    if (row == null || row.stage == _stored) return null;
-    return _decode(row.event);
+    final event = row?.event;
+    if (row == null || row.stage == _stored || event == null) return null;
+    return _decode(event);
   }
 
   /// Every gift wrap still owed work, with what stopped it.
@@ -254,13 +260,11 @@ class GiftWrapRepository {
     final statement = _db.select(_db.giftWraps)
       ..where((w) => _unfinishedFor(w, recipientPubkey));
     if (limit != null) statement.limit(limit);
-    final rows = await statement.get();
-    return rows
-        .map(
-          (r) =>
-              FailedGiftWrap(event: _decode(r.event), progress: _progressOf(r)),
-        )
-        .toList();
+    return [
+      for (final row in await statement.get())
+        if (row.event case final event?)
+          FailedGiftWrap(event: _decode(event), progress: _progressOf(row)),
+    ];
   }
 
   /// How many gift wraps are still owed work and can still succeed.
@@ -388,8 +392,9 @@ class GiftWrapRepository {
 
   static Map<String, dynamic> _toMap(GiftWrapRow row, UnsealedRow? unsealed) =>
       {
+        'id': row.id,
         'recipientPubkey': row.recipientPubkey,
-        'event': jsonDecode(row.event),
+        if (row.event case final event?) 'event': jsonDecode(event),
         if (unsealed != null) ...{
           if (unsealed.seal != null) 'seal': jsonDecode(unsealed.seal!),
           'rumor': jsonDecode(unsealed.rumor),

@@ -2673,10 +2673,10 @@ class GiftWraps extends Table with TableInfo<GiftWraps, GiftWrapRow> {
   late final GeneratedColumn<String> event = GeneratedColumn<String>(
     'event',
     aliasedName,
-    false,
+    true,
     type: DriftSqlType.string,
-    requiredDuringInsert: true,
-    $customConstraints: 'NOT NULL',
+    requiredDuringInsert: false,
+    $customConstraints: '',
   );
   static const VerificationMeta _stageMeta = const VerificationMeta('stage');
   late final GeneratedColumn<String> stage = GeneratedColumn<String>(
@@ -2752,8 +2752,6 @@ class GiftWraps extends Table with TableInfo<GiftWraps, GiftWrapRow> {
         _eventMeta,
         event.isAcceptableOrUnknown(data['event']!, _eventMeta),
       );
-    } else if (isInserting) {
-      context.missing(_eventMeta);
     }
     if (data.containsKey('stage')) {
       context.handle(
@@ -2795,7 +2793,7 @@ class GiftWraps extends Table with TableInfo<GiftWraps, GiftWrapRow> {
       event: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}event'],
-      )!,
+      ),
       stage: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}stage'],
@@ -2823,14 +2821,16 @@ class GiftWraps extends Table with TableInfo<GiftWraps, GiftWrapRow> {
 class GiftWrapRow extends DataClass implements Insertable<GiftWrapRow> {
   final String id;
   final String recipientPubkey;
-  final String event;
+
+  /// Kept only while the wrap is owed work, for a retry: the NDK cache holds it.
+  final String? event;
   final String stage;
   final int attempts;
   final String? failure;
   const GiftWrapRow({
     required this.id,
     required this.recipientPubkey,
-    required this.event,
+    this.event,
     required this.stage,
     required this.attempts,
     this.failure,
@@ -2840,7 +2840,9 @@ class GiftWrapRow extends DataClass implements Insertable<GiftWrapRow> {
     final map = <String, Expression>{};
     map['id'] = Variable<String>(id);
     map['recipient_pubkey'] = Variable<String>(recipientPubkey);
-    map['event'] = Variable<String>(event);
+    if (!nullToAbsent || event != null) {
+      map['event'] = Variable<String>(event);
+    }
     map['stage'] = Variable<String>(stage);
     map['attempts'] = Variable<int>(attempts);
     if (!nullToAbsent || failure != null) {
@@ -2853,7 +2855,9 @@ class GiftWrapRow extends DataClass implements Insertable<GiftWrapRow> {
     return GiftWrapsCompanion(
       id: Value(id),
       recipientPubkey: Value(recipientPubkey),
-      event: Value(event),
+      event: event == null && nullToAbsent
+          ? const Value.absent()
+          : Value(event),
       stage: Value(stage),
       attempts: Value(attempts),
       failure: failure == null && nullToAbsent
@@ -2870,7 +2874,7 @@ class GiftWrapRow extends DataClass implements Insertable<GiftWrapRow> {
     return GiftWrapRow(
       id: serializer.fromJson<String>(json['id']),
       recipientPubkey: serializer.fromJson<String>(json['recipient_pubkey']),
-      event: serializer.fromJson<String>(json['event']),
+      event: serializer.fromJson<String?>(json['event']),
       stage: serializer.fromJson<String>(json['stage']),
       attempts: serializer.fromJson<int>(json['attempts']),
       failure: serializer.fromJson<String?>(json['failure']),
@@ -2882,7 +2886,7 @@ class GiftWrapRow extends DataClass implements Insertable<GiftWrapRow> {
     return <String, dynamic>{
       'id': serializer.toJson<String>(id),
       'recipient_pubkey': serializer.toJson<String>(recipientPubkey),
-      'event': serializer.toJson<String>(event),
+      'event': serializer.toJson<String?>(event),
       'stage': serializer.toJson<String>(stage),
       'attempts': serializer.toJson<int>(attempts),
       'failure': serializer.toJson<String?>(failure),
@@ -2892,14 +2896,14 @@ class GiftWrapRow extends DataClass implements Insertable<GiftWrapRow> {
   GiftWrapRow copyWith({
     String? id,
     String? recipientPubkey,
-    String? event,
+    Value<String?> event = const Value.absent(),
     String? stage,
     int? attempts,
     Value<String?> failure = const Value.absent(),
   }) => GiftWrapRow(
     id: id ?? this.id,
     recipientPubkey: recipientPubkey ?? this.recipientPubkey,
-    event: event ?? this.event,
+    event: event.present ? event.value : this.event,
     stage: stage ?? this.stage,
     attempts: attempts ?? this.attempts,
     failure: failure.present ? failure.value : this.failure,
@@ -2948,7 +2952,7 @@ class GiftWrapRow extends DataClass implements Insertable<GiftWrapRow> {
 class GiftWrapsCompanion extends UpdateCompanion<GiftWrapRow> {
   final Value<String> id;
   final Value<String> recipientPubkey;
-  final Value<String> event;
+  final Value<String?> event;
   final Value<String> stage;
   final Value<int> attempts;
   final Value<String?> failure;
@@ -2965,14 +2969,13 @@ class GiftWrapsCompanion extends UpdateCompanion<GiftWrapRow> {
   GiftWrapsCompanion.insert({
     required String id,
     required String recipientPubkey,
-    required String event,
+    this.event = const Value.absent(),
     required String stage,
     this.attempts = const Value.absent(),
     this.failure = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        recipientPubkey = Value(recipientPubkey),
-       event = Value(event),
        stage = Value(stage);
   static Insertable<GiftWrapRow> custom({
     Expression<String>? id,
@@ -2997,7 +3000,7 @@ class GiftWrapsCompanion extends UpdateCompanion<GiftWrapRow> {
   GiftWrapsCompanion copyWith({
     Value<String>? id,
     Value<String>? recipientPubkey,
-    Value<String>? event,
+    Value<String?>? event,
     Value<String>? stage,
     Value<int>? attempts,
     Value<String?>? failure,
@@ -9186,7 +9189,7 @@ typedef $GiftWrapsCreateCompanionBuilder =
     GiftWrapsCompanion Function({
       required String id,
       required String recipientPubkey,
-      required String event,
+      Value<String?> event,
       required String stage,
       Value<int> attempts,
       Value<String?> failure,
@@ -9196,7 +9199,7 @@ typedef $GiftWrapsUpdateCompanionBuilder =
     GiftWrapsCompanion Function({
       Value<String> id,
       Value<String> recipientPubkey,
-      Value<String> event,
+      Value<String?> event,
       Value<String> stage,
       Value<int> attempts,
       Value<String?> failure,
@@ -9346,7 +9349,7 @@ class $GiftWrapsTableManager
               ({
                 Value<String> id = const Value.absent(),
                 Value<String> recipientPubkey = const Value.absent(),
-                Value<String> event = const Value.absent(),
+                Value<String?> event = const Value.absent(),
                 Value<String> stage = const Value.absent(),
                 Value<int> attempts = const Value.absent(),
                 Value<String?> failure = const Value.absent(),
@@ -9364,7 +9367,7 @@ class $GiftWrapsTableManager
               ({
                 required String id,
                 required String recipientPubkey,
-                required String event,
+                Value<String?> event = const Value.absent(),
                 required String stage,
                 Value<int> attempts = const Value.absent(),
                 Value<String?> failure = const Value.absent(),

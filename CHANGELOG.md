@@ -6,7 +6,7 @@ Resolves NIP-05 addresses with `dostr_nip05` instead of `ndk.nip05`, no longer g
 
 - Add `dostr_nip05: ^0.1.0` and pass a `Nip05Resolver` to `resolveRecipient` in place of `ndk`. Give the same one to `create` so the client looks bridges up through the same cache.
 - Pass `senderPubkey` to `parseEmailEvent`: the seal's pubkey for a gift-wrapped rumor, the event's own for a signed public email.
-- Nothing to migrate locally. The schema moves to 12 and the emails are rebuilt from the NDK cache on first open, without network or signer, each with the sender its seal proves.
+- Nothing to migrate locally. The schema moves to 13 and the emails are rebuilt from the NDK cache on first open, without network or signer, each with the sender its seal proves.
 
 ### Breaking
 
@@ -28,7 +28,8 @@ Resolves NIP-05 addresses with `dostr_nip05` instead of `ndk.nip05`, no longer g
 
 - **NIP-05 lookups no longer go through `ndk.nip05`.** A domain that redirects, which NIP-05 forbids, or whose `nostr.json` gives anything but a hex pubkey is now a failed lookup: a send to an SMTP recipient behind such a bridge throws `BridgeResolutionException`, and `resolveRecipient` throws for such an address. What a resolver found is kept in its own cache, in memory unless it is built on a `Nip05Cache`, no longer in the NDK cache.
 - **A backup and an mbox export leave out the bodies held back** instead of downloading them. A backup still holds their gift wraps, so a restore stores them held back again, and an export counts them in `missingEmails`.
-- **Gift wraps no longer go through `ndk.giftWrap`.** It wrote the decrypted seal and rumor of every wrap it opened to the NDK cache, next to the copy the mail store already keeps, and sealed with whichever account was logged in when the call landed. The SDK now seals with the signer of the email's author, opens a wrap with the signer of the account it is addressed to, and writes nothing it decrypts to the NDK cache. A seal whose signature does not hold is given up on at once, instead of after `maxSignerAttempts` with a remote signer.
+- **Gift wraps no longer go through `ndk.giftWrap`.** It wrote the decrypted seal and rumor of every wrap it opened to the NDK cache, next to the copy the mail store already keeps, and sealed with whichever account was logged in when the call landed. The SDK now seals with the signer of the email's author, opens a wrap with the signer of the account it is addressed to, and writes nothing it decrypts to the NDK cache. A seal whose signature does not hold is given up on at once, instead of after `maxSignerAttempts` with a remote signer. The rebuild this version runs on first open removes what `ndk.giftWrap` left in the NDK cache.
+- **A gift wrap no longer keeps a copy of its event in the mail store once processed.** The NDK cache holds it already: `gift_wraps` keeps the event only while the wrap is owed work, and `getGiftWrap` reads a processed one from the cache.
 
 ### Fixed
 

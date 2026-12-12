@@ -90,6 +90,27 @@ void main() {
       expect(record['recipientPubkey'], 'recipient');
     });
 
+    test('a stored wrap no longer keeps its event', () async {
+      await save(makeEvent('event-1'));
+      await repo.markStored('event-1');
+
+      final record = await repo.getById('event-1');
+      expect(record!['stage'], 'stored');
+      expect(record.containsKey('event'), isFalse);
+      expect(await repo.getUnprocessed('event-1'), isNull);
+    });
+
+    test('a wrap saved open keeps no event', () async {
+      await save(makeEvent('wrap'));
+      await repo.saveOpened(
+        makeEvent('wrap'),
+        recipientPubkey: 'recipient',
+        rumor: makeEvent('label', kind: 1985),
+      );
+
+      expect((await repo.getById('wrap'))!.containsKey('event'), isFalse);
+    });
+
     test('a wrap opened without a seal reads back without one', () async {
       final label = makeEvent('label', kind: 1985);
       await repo.saveOpened(

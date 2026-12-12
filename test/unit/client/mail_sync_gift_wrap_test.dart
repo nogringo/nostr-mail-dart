@@ -135,6 +135,53 @@ void main() {
       expect(await giftWraps.getById('alice-wrap'), isNull);
     });
 
+    test('forgets what ndk.giftWrap kept of a wrap already open', () async {
+      final wrap = wrapFor(bob, id: 'bob-wrap');
+      final seal = Nip01Event(
+        pubKey: 'sender',
+        createdAt: 1000,
+        kind: 13,
+        tags: const [],
+        content: 'sealed',
+      );
+      await giftWraps.updateUnsealed(
+        giftWrapId: wrap.id,
+        recipientPubkey: bob,
+        seal: seal,
+        rumor: Nip01Event(
+          pubKey: 'sender',
+          createdAt: 1000,
+          kind: 1301,
+          tags: const [],
+          content: 'mime',
+        ),
+      );
+      final cache = ndk.config.cache;
+      for (final id in [wrap.id, seal.id]) {
+        await cache.saveDecryptedEventPayloadRecord(
+          DecryptedEventPayloadRecord(
+            eventId: id,
+            viewerPubKey: bob,
+            plaintextContent: 'plaintext',
+            createdAt: 1000,
+            updatedAt: 1000,
+          ),
+        );
+      }
+
+      await sync.onGiftWrap(wrap);
+
+      for (final id in [wrap.id, seal.id]) {
+        expect(
+          await cache.loadDecryptedEventPayloadRecord(
+            eventId: id,
+            viewerPubKey: bob,
+          ),
+          isNull,
+        );
+      }
+    });
+
     test('ignores a wrap addressed to an unknown pubkey', () async {
       await sync.onGiftWrap(wrapFor('stranger', id: 'stranger-wrap'));
 

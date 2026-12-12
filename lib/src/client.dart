@@ -776,7 +776,9 @@ class NostrMailClient {
       recipientPubkey: pubkey,
     );
     if (record == null) return null;
-    return Nip01EventModel.fromJson(record['event'] as Map);
+    final event = record['event'];
+    if (event != null) return Nip01EventModel.fromJson(event as Map);
+    return _ndk.config.cache.loadEvent(record['id'] as String);
   }
 
   Future<Nip01Event?> getSeal(String emailId) async {
