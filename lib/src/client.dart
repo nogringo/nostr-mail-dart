@@ -847,7 +847,6 @@ class NostrMailClient {
 
   Future<String?> _reconstructFullMimeText(Email email) => emailMimeText(
     id: email.id,
-    senderPubkey: email.senderPubkey,
     recipientPubkey: email.recipientPubkey,
     blossomHash: email.blossomHash,
     decryptionKey: email.decryptionKey,

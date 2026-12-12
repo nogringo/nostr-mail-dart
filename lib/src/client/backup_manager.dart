@@ -119,10 +119,7 @@ class BackupManager {
   Future<({Map<String, Uint8List> blobs, int missing})> _blobs(
     String pubkey,
   ) async {
-    final involved = <String, List<String>>{};
-    for (final blob in await _emails.blossomBlobs(recipientPubkey: pubkey)) {
-      involved[blob.hash] ??= [blob.senderPubkey, pubkey];
-    }
+    final hashes = {...await _emails.blossomBlobs(recipientPubkey: pubkey)};
     for (final plaintext in await _drafts.currentPlaintexts(
       recipientPubkey: pubkey,
     )) {
@@ -130,29 +127,26 @@ class BackupManager {
         jsonDecode(plaintext) as Map<String, dynamic>,
       );
       final hash = rumor.getFirstTag('x');
-      if (hash != null) involved[hash] ??= [pubkey];
+      if (hash != null) hashes.add(hash);
     }
 
     final blobs = <String, Uint8List>{};
     var missing = 0;
-    await forEachThrottled(
-      involved.entries.toList(),
-      maxProcessingConcurrency,
-      (entry) async {
-        try {
-          blobs[entry.key] = await fetchOrLoadEncryptedBlob(
-            blossomHash: entry.key,
-            involvedPubkeys: entry.value,
-            cache: _blossomCache,
-            ndk: _ndk,
-            pinFor: pubkey,
-            defaultBlossomServers: _defaultBlossomServers,
-          );
-        } catch (_) {
-          missing++;
-        }
-      },
-    );
+    await forEachThrottled(hashes.toList(), maxProcessingConcurrency, (
+      hash,
+    ) async {
+      try {
+        blobs[hash] = await fetchOrLoadEncryptedBlob(
+          blossomHash: hash,
+          reader: pubkey,
+          cache: _blossomCache,
+          ndk: _ndk,
+          defaultBlossomServers: _defaultBlossomServers,
+        );
+      } catch (_) {
+        missing++;
+      }
+    });
     return (blobs: blobs, missing: missing);
   }
 
@@ -242,7 +236,6 @@ class BackupManager {
         try {
           final mime = await emailMimeText(
             id: row.id,
-            senderPubkey: row.senderPubkey,
             recipientPubkey: pubkey,
             blossomHash: row.blossomHash,
             decryptionKey: row.decryptionKey,

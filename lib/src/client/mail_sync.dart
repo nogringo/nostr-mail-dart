@@ -614,7 +614,8 @@ class MailSync {
   }
 
   /// Downloads the body of email [id] whatever its size, at the user's
-  /// request, and returns the email with it.
+  /// request, and returns the email with it. The servers of its sender are
+  /// asked too, last.
   Future<Email> download(String id) async {
     _assertPubkey();
     final pubkey = _pubkey!;
@@ -624,7 +625,7 @@ class MailSync {
     if (record == null) throw NostrMailException('No email $id');
     final email = record.toEmail();
     if (email.isDownloaded) return email;
-    final downloaded = await _complete(email);
+    final downloaded = await _complete(email, trySenderServers: true);
     if (downloaded == null) throw NostrMailException('No email $id');
     return downloaded;
   }
@@ -635,7 +636,11 @@ class MailSync {
   /// [envelope] with its body, stored in its place. Null when the body is
   /// past [maxSize], what it taught of the size then recorded, or when the
   /// email was deleted meanwhile.
-  Future<Email?> _complete(Email envelope, {int? maxSize}) async {
+  Future<Email?> _complete(
+    Email envelope, {
+    int? maxSize,
+    bool trySenderServers = false,
+  }) async {
     final Email email;
     try {
       email = await completeEmail(
@@ -644,6 +649,7 @@ class MailSync {
         blossomCache: _blossomCache,
         defaultBlossomServers: _defaultBlossomServers,
         maxBlobSize: maxSize,
+        trySenderServers: trySenderServers,
       );
     } on BlobTooLargeException catch (error) {
       if (error.size != envelope.blobSize &&
@@ -898,7 +904,7 @@ class MailSync {
         rumor,
         ndk: _ndk,
         cache: _blossomCache,
-        pinFor: pubkey,
+        reader: pubkey,
         defaultBlossomServers: _defaultBlossomServers,
       );
       if (text == null) return;

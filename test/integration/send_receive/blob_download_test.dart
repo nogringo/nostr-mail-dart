@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:cryptography/cryptography.dart';
 import 'package:ndk/ndk.dart';
 import 'package:ndk/shared/nips/nip01/bip340.dart';
+import 'package:nostr_mail/src/constants.dart';
 import 'package:nostr_mail/src/exceptions.dart';
 import 'package:nostr_mail/src/utils/blob_fetcher.dart';
 import 'package:test/test.dart';
@@ -38,10 +39,9 @@ void main() {
 
     final fetched = await fetchOrLoadEncryptedBlob(
       blossomHash: hash,
-      involvedPubkeys: const [],
+      reader: 'alice',
       cache: cache,
       ndk: ndk,
-      pinFor: 'alice',
       defaultBlossomServers: [wrong, '$right/'],
     );
 
@@ -50,30 +50,58 @@ void main() {
     expect((await cache.head(hash))!.pinnedBy, {blobPinHolder('alice')});
   });
 
-  test('the servers come from the 10063 lists in the NDK cache', () async {
+  test('the servers come from the 10063 list in the NDK cache', () async {
     final cache = await openTestBlossomCache('blob_download_lists');
     final server = await _serve((path) => path == '/$hash' ? bytes : null);
-    final sender = Bip340.generatePrivateKey().publicKey;
-    await ndk.config.cache.saveEvent(
-      Nip01Event(
-        pubKey: sender,
-        kind: 10063,
-        tags: [
-          ['server', server],
-        ],
-        content: '',
-      ),
-    );
+    final reader = Bip340.generatePrivateKey().publicKey;
+    await _saveServerList(ndk, reader, [server]);
 
     final fetched = await fetchOrLoadEncryptedBlob(
       blossomHash: hash,
-      involvedPubkeys: [Bip340.generatePrivateKey().publicKey, sender],
+      reader: reader,
       cache: cache,
       ndk: ndk,
-      pinFor: 'alice',
     );
 
     expect(fetched, bytes);
+  });
+
+  group('the servers asked', () {
+    late String reader;
+    late String sender;
+
+    setUp(() async {
+      reader = Bip340.generatePrivateKey().publicKey;
+      sender = Bip340.generatePrivateKey().publicKey;
+      await _saveServerList(ndk, reader, ['https://reader.example']);
+      await _saveServerList(ndk, sender, ['https://sender.example']);
+    });
+
+    test('are the reader\'s then the defaults, never the sender\'s', () async {
+      expect(
+        await blobServers(
+          ndk: ndk,
+          reader: reader,
+          defaultBlossomServers: ['https://default.example'],
+        ),
+        [
+          'https://reader.example',
+          'https://default.example',
+          ...recommendedBlossomServers,
+        ],
+      );
+    });
+
+    test('end with the sender\'s when it is given', () async {
+      final servers = await blobServers(
+        ndk: ndk,
+        reader: reader,
+        sender: sender,
+      );
+
+      expect(servers.first, 'https://reader.example');
+      expect(servers.last, 'https://sender.example');
+    });
   });
 
   group('under a size limit', () {
@@ -84,10 +112,9 @@ void main() {
       int? declaredSize,
     }) async => fetchOrLoadEncryptedBlob(
       blossomHash: hash,
-      involvedPubkeys: const [],
+      reader: 'alice',
       cache: await openTestBlossomCache(cacheName),
       ndk: ndk,
-      pinFor: 'alice',
       defaultBlossomServers: [server],
       maxSize: maxSize,
       declaredSize: declaredSize,
@@ -104,6 +131,17 @@ void main() {
       await expectLater(
         fetch('blob_limit_declared', server, maxSize: 2, declaredSize: 3),
         tooLarge(3),
+      );
+      expect(requests, isEmpty);
+    });
+
+    test('of 0 nothing is requested, even with no declared size', () async {
+      final requests = <String>[];
+      final server = await _serve((_) => bytes, requests: requests);
+
+      await expectLater(
+        fetch('blob_limit_zero', server, maxSize: 0),
+        tooLarge(null),
       );
       expect(requests, isEmpty);
     });
@@ -140,10 +178,9 @@ void main() {
 
       final fetched = await fetchOrLoadEncryptedBlob(
         blossomHash: hash,
-        involvedPubkeys: const [],
+        reader: 'alice',
         cache: cache,
         ndk: ndk,
-        pinFor: 'alice',
         defaultBlossomServers: [server],
         maxSize: 0,
         declaredSize: 3,
@@ -154,6 +191,18 @@ void main() {
     });
   });
 }
+
+Future<void> _saveServerList(Ndk ndk, String pubkey, List<String> servers) =>
+    ndk.config.cache.saveEvent(
+      Nip01Event(
+        pubKey: pubkey,
+        kind: blossomServerListKind,
+        tags: [
+          for (final server in servers) ['server', server],
+        ],
+        content: '',
+      ),
+    );
 
 /// A local HTTP server answering each GET with [body], or 404 when it gives
 /// null, in chunks unless it [announceLength]. Each path asked for is added to

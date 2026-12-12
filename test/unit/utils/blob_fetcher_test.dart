@@ -22,10 +22,9 @@ void main() {
     for (final pubkey in ['alice', 'bob']) {
       await fetchOrLoadEncryptedBlob(
         blossomHash: blob.sha256,
-        involvedPubkeys: const [],
+        reader: pubkey,
         cache: cache,
         ndk: ndk,
-        pinFor: pubkey,
       );
     }
 

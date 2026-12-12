@@ -103,7 +103,9 @@ Email emailEnvelope({
 }
 
 /// [envelope] with its body: [inlineContent] when the rumor carries one, else
-/// its Blossom blob, downloaded only up to [maxBlobSize] bytes.
+/// its Blossom blob, downloaded only up to [maxBlobSize] bytes. The servers of
+/// its sender are asked last, and only with [trySenderServers]: a sender
+/// running one learns when and from where the email is downloaded.
 Future<Email> completeEmail(
   Email envelope, {
   String inlineContent = '',
@@ -111,6 +113,7 @@ Future<Email> completeEmail(
   required BlossomCache blossomCache,
   List<String>? defaultBlossomServers,
   int? maxBlobSize,
+  bool trySenderServers = false,
 }) async {
   final (:mimeString, :blobSize) = await _parseMime(
     ndk: ndk,
@@ -121,7 +124,7 @@ Future<Email> completeEmail(
     declaredSize: envelope.blobSize,
     maxSize: maxBlobSize,
     recipientPubkey: envelope.recipientPubkey,
-    involvedPubkeys: [envelope.senderPubkey, envelope.recipientPubkey],
+    senderPubkey: trySenderServers ? envelope.senderPubkey : null,
     defaultBlossomServers: defaultBlossomServers,
     blossomCache: blossomCache,
   );
@@ -160,7 +163,7 @@ Future<({String mimeString, int? blobSize})> _parseMime({
   required Ndk ndk,
   required String rawContent,
   required String recipientPubkey,
-  required List<String> involvedPubkeys,
+  String? senderPubkey,
   required BlossomCache blossomCache,
   String? blossomHash,
   String? decryptionKey,
@@ -178,11 +181,11 @@ Future<({String mimeString, int? blobSize})> _parseMime({
 
     final encryptedBytes = await fetchOrLoadEncryptedBlob(
       blossomHash: blossomHash,
-      involvedPubkeys: involvedPubkeys,
+      reader: recipientPubkey,
+      sender: senderPubkey,
       defaultBlossomServers: defaultBlossomServers,
       cache: blossomCache,
       ndk: ndk,
-      pinFor: recipientPubkey,
       maxSize: maxSize,
       declaredSize: declaredSize,
     );

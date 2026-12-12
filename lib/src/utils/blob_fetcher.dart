@@ -13,26 +13,29 @@ import '../exceptions.dart';
 String blobPinHolder(String pubkey) => 'nostr_mail:$pubkey';
 
 /// Return the encrypted Blossom blob for [blossomHash], pinned on behalf of
-/// the [pinFor] account so it is exempt from LRU eviction until that account
+/// the [reader] account so it is exempt from LRU eviction until that account
 /// releases it.
 ///
 /// Fast path: read from [cache] if present.
 ///
-/// Slow path: download from the Blossom servers of [involvedPubkeys], then
-/// store the bytes in [cache].
+/// Slow path: download from the Blossom servers of [reader], then the
+/// defaults, then the servers of [sender] when given, and store the bytes in
+/// [cache]. A server learns when and from which address a blob is fetched,
+/// and a sender may run its own, so give [sender] only when the reader asked
+/// for this blob.
 ///
 /// [maxSize] bounds what the slow path downloads, never what the cache holds.
-/// A [declaredSize] above it is refused without a request, and a download is
-/// abandoned once a server announces or sends more.
+/// A [declaredSize] above it, or a [maxSize] of 0, is refused without a
+/// request, and a download is abandoned once a server announces or sends more.
 ///
 /// Throws a [BlobTooLargeException] past [maxSize], and a
 /// [NostrMailException] when no server serves the blob.
 Future<Uint8List> fetchOrLoadEncryptedBlob({
   required String blossomHash,
-  required List<String> involvedPubkeys,
+  required String reader,
   required BlossomCache cache,
   required Ndk ndk,
-  required String pinFor,
+  String? sender,
   List<String>? defaultBlossomServers,
   int? maxSize,
   int? declaredSize,
@@ -40,11 +43,12 @@ Future<Uint8List> fetchOrLoadEncryptedBlob({
   final cached = await cache.get(blossomHash);
   if (cached != null) {
     // Another account may hold the only pin and release it on logout.
-    await cache.pin(blossomHash, by: blobPinHolder(pinFor));
+    await cache.pin(blossomHash, by: blobPinHolder(reader));
     return cached;
   }
 
-  if (maxSize != null && declaredSize != null && declaredSize > maxSize) {
+  if (maxSize != null &&
+      (maxSize == 0 || (declaredSize != null && declaredSize > maxSize))) {
     throw BlobTooLargeException(
       blossomHash,
       maxSize: maxSize,
@@ -54,9 +58,10 @@ Future<Uint8List> fetchOrLoadEncryptedBlob({
 
   final bytes = await _download(
     blossomHash,
-    await _resolveBlobServers(
+    await blobServers(
       ndk: ndk,
-      pubkeys: involvedPubkeys,
+      reader: reader,
+      sender: sender,
       defaultBlossomServers: defaultBlossomServers,
     ),
     maxSize: maxSize,
@@ -66,7 +71,7 @@ Future<Uint8List> fetchOrLoadEncryptedBlob({
     bytes,
     sha256: blossomHash,
     type: 'application/octet-stream',
-    pinBy: blobPinHolder(pinFor),
+    pinBy: blobPinHolder(reader),
   );
 
   return bytes;
@@ -152,33 +157,32 @@ Uri blobUrl(String server, String sha256) {
 }
 
 /// Build the ordered, deduplicated list of Blossom servers to query when
-/// downloading a blob involving [pubkeys].
+/// [reader] downloads a blob.
 ///
 /// Order of priority:
-/// 1. BUD-03 published servers for every involved pubkey (sender plus
-///    recipients), as the NDK cache holds them. Including every involved
-///    pubkey mirrors the upload policy and protects against the case where
-///    the recipient never published a list but the sender did.
+/// 1. BUD-03 published servers of [reader], as the NDK cache holds them. A
+///    sender uploads to its recipients' servers (Large MIME Support), or to
+///    the defaults for a recipient without a list.
 /// 2. [defaultBlossomServers] supplied by the consumer (typically a test
 ///    injection point, or an organization's preferred servers).
 /// 3. [recommendedBlossomServers] as a public last resort.
+/// 4. BUD-03 published servers of [sender], when given.
 ///
-/// All three are merged into a single deduplicated list so the actual
-/// fetch hits every plausible source rather than committing to one tier.
 /// Blossom blobs are content-addressed and un-authenticated, so any server
 /// holding the bytes can serve them.
-Future<List<String>> _resolveBlobServers({
+Future<List<String>> blobServers({
   required Ndk ndk,
-  required List<String> pubkeys,
+  required String reader,
+  String? sender,
   List<String>? defaultBlossomServers,
 }) async {
   // LinkedHashSet preserves first-insertion order while deduping.
-  final ordered = <String>{};
-  for (final pubkey in pubkeys) {
-    ordered.addAll(await cachedBlossomServers(ndk.config.cache, pubkey));
-  }
-  if (defaultBlossomServers != null) ordered.addAll(defaultBlossomServers);
-  ordered.addAll(recommendedBlossomServers);
+  final ordered = <String>{
+    ...await cachedBlossomServers(ndk.config.cache, reader),
+    ...?defaultBlossomServers,
+    ...recommendedBlossomServers,
+    if (sender != null) ...await cachedBlossomServers(ndk.config.cache, sender),
+  };
   return ordered.toList();
 }
 

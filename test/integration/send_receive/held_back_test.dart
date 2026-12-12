@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:blossom_upload_queue_shim_for_ndk/blossom_upload_queue_shim_for_ndk.dart';
+import 'package:ndk/ndk.dart';
 import 'package:nostr_mail/nostr_mail.dart';
 import 'package:test/test.dart';
 
@@ -92,6 +94,33 @@ void main() {
     final summary = (await recipient.client.getSummary(other.id))!;
     expect(summary.isDownloaded, isTrue);
     expect({email.subject, summary.subject}, {'Large 0', 'Large 1'});
+  }, timeout: const Timeout(Duration(seconds: 120)));
+
+  test('the sync never asks the sender\'s own servers', () async {
+    final requests = <String>[];
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    server.listen((request) async {
+      requests.add(request.uri.path);
+      request.response.statusCode = HttpStatus.notFound;
+      await request.response.close();
+    });
+    await recipient.ndk.config.cache.saveEvent(
+      Nip01Event(
+        pubKey: sender.keyPair.publicKey,
+        kind: blossomServerListKind,
+        tags: [
+          ['server', 'http://localhost:${server.port}'],
+        ],
+        content: '',
+      ),
+    );
+    await recipient.client.setDownloadLimits(DownloadLimits.unlimited);
+
+    final email = (await receiveLarge()).single;
+
+    expect(email.isDownloaded, isTrue);
+    expect(requests, isEmpty);
   }, timeout: const Timeout(Duration(seconds: 120)));
 }
 

@@ -216,7 +216,7 @@ class ScheduleManager {
     rumor,
     ndk: _ndk,
     cache: _blossomCache,
-    pinFor: _requirePubkey(),
+    reader: _requirePubkey(),
     defaultBlossomServers: defaultBlossomServers,
   );
 

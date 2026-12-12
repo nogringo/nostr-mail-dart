@@ -98,10 +98,9 @@ class SignatureImageManager {
     }
     final encrypted = await fetchOrLoadEncryptedBlob(
       blossomHash: key,
-      involvedPubkeys: [pubkey],
+      reader: pubkey,
       cache: _cache,
       ndk: _ndk,
-      pinFor: pubkey,
       defaultBlossomServers: _defaultBlossomServers,
     );
     final hash = await Sha256().hash(encrypted);

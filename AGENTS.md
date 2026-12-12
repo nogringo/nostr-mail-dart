@@ -256,7 +256,7 @@ await NostrMailClient.create({
 
 **Held-back bodies:**
 - `create(downloadLimits:)` / `setDownloadLimits(limits)`: a `DownloadLimits` gives, per verdict on the sender (`allowed`, also for the account's own mail, `unknown`, `blocked`), the bytes a Blossom body may weigh for the sync to download it on its own; null downloads everything, the default. An email past its limit is stored without its body (`Email.isDownloaded` / `EmailSummary.isDownloaded` false, `blobSize` when known) and routed like any other.
-- Higher limits (`setDownloadLimits` awaits those downloads) and a new verdict on the sender, local or synced, download what they now let through. `downloadEmail(id)` downloads one whatever its size; `watch()` emits `EmailDownloaded` for each.
+- Higher limits (`setDownloadLimits` awaits those downloads) and a new verdict on the sender, local or synced, download what they now let through. `downloadEmail(id)` downloads one whatever its size, from the sender's servers too as a last resort; `watch()` emits `EmailDownloaded` for each.
 
 **Drafts (local-first, NIP-37):**
 - `saveDraft(mime, {draftId, mailFrom})`: a new draft without `draftId`, a new version of it with one. The wrap holds the unsigned self-copy rumor `EmailSender.buildSelfRumor` builds; a MIME of 32 KiB or more goes to Blossom, as for a sent email.
@@ -323,7 +323,8 @@ dart test test/integration   # mock relays and Blossom servers
 - **Sender**: the sender of a gift-wrapped email is the signer of its seal. The rumor's pubkey proves nothing and may be random, so nothing reads it as the author. The rumor id is the email id, so a rumor whose id does not match its content is dropped.
 - **BCC privacy**: `removeBccHeaders()` strips `Bcc:` and `Resent-Bcc:` from MIME before sending to anyone except the sender (when `keepCopy == true`).
 - **Large emails**: Content > 32 KB is uploaded to Blossom as an AES-256-GCM encrypted blob. The event then contains only the SHA-256 hash, key, nonce and size.
-- **Held-back bodies**: a download under a `DownloadLimits` never fetches more than the limit. A declared `size` past it costs no request, a `Content-Length` past it is not read, and a body running past it is cut off, so a sender lying about the size gains nothing. A blob already in the `BlossomCache` is used whatever its size.
+- **Blob downloads**: a server learns when and from which address a blob is fetched, so a blob is asked of the reader's own servers (its kind 10063 in the NDK cache), then the defaults, never of the sender's during sync: a sender may run its own server. `downloadEmail(id)`, the user's request, asks the sender's servers too, last.
+- **Held-back bodies**: a download under a `DownloadLimits` never fetches more than the limit. A declared `size` past it, or a limit of 0, costs no request, a `Content-Length` past it is not read, and a body running past it is cut off, so a sender lying about the size gains nothing. A blob already in the `BlossomCache` is used whatever its size.
 - **Private settings**: Stored as NIP-78 replaceable events encrypted to self with NIP-44. Decrypted JSON is cached locally so the app can read settings without waking the bunker.
 - **Senders list**: entries travel only in NIP-44 content encrypted to self; the events carry no entry tag. Each decryption is kept in `sender_list_decryptions`, a raw table, and failures follow the gift wrap rules (`permanent` never retried, `signer` given up after `maxSignerAttempts`).
 - **Public emails**: Must be signed (`signRumor = true`). BCC recipients of public emails receive a **shared signed rumor** gift-wrapped individually, with a `public-ref` tag pointing to the public event.

@@ -642,8 +642,8 @@ class EmailSender {
     blobSha256: rumor.getFirstTag('x'),
   );
 
-  /// A reader looks for a blob on its own servers, the sender's and the
-  /// defaults, so each participant without a list falls back to the defaults.
+  /// A reader looks for a blob on its own servers and the defaults, so each
+  /// participant without a list falls back to the defaults.
   UrlSet _blossomServers(Set<String> pubkeys) {
     final defaults = UrlSet.explicit(_defaultBlossomServers);
     if (pubkeys.isEmpty) return defaults;

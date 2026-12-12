@@ -14,7 +14,6 @@ import 'decrypt_blob.dart';
 /// neither cached nor downloadable.
 Future<String?> emailMimeText({
   required String id,
-  required String senderPubkey,
   required String recipientPubkey,
   required String? blossomHash,
   required String? decryptionKey,
@@ -28,11 +27,10 @@ Future<String?> emailMimeText({
     if (decryptionKey == null || decryptionNonce == null) return null;
     final encrypted = await fetchOrLoadEncryptedBlob(
       blossomHash: blossomHash,
-      involvedPubkeys: [senderPubkey, recipientPubkey],
+      reader: recipientPubkey,
       defaultBlossomServers: defaultBlossomServers,
       cache: cache,
       ndk: ndk,
-      pinFor: recipientPubkey,
     );
     final decrypted = await decryptBlob(
       encryptedBytes: encrypted,

@@ -135,7 +135,7 @@ class DraftManager {
       rumor,
       ndk: _ndk,
       cache: _blossomCache,
-      pinFor: pubkey,
+      reader: pubkey,
       defaultBlossomServers: _defaultBlossomServers,
     );
   }

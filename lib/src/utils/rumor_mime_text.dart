@@ -7,8 +7,8 @@ import 'blob_fetcher.dart';
 import 'decrypt_blob.dart';
 
 /// The MIME text a rumor carries: inline in its `content`, or an encrypted
-/// Blossom blob referenced by its `x`/`decryption-*` tags, pinned for
-/// [pinFor].
+/// Blossom blob referenced by its `x`/`decryption-*` tags, fetched for
+/// [reader] and pinned for it.
 ///
 /// Null when the rumor carries no text, or when its Blossom reference lacks a
 /// key or nonce. Throws when the blob is neither cached nor downloadable.
@@ -16,7 +16,7 @@ Future<String?> rumorMimeText(
   Nip01Event rumor, {
   required Ndk ndk,
   required BlossomCache cache,
-  required String pinFor,
+  required String reader,
   List<String>? defaultBlossomServers,
 }) async {
   final hash = rumor.getFirstTag('x');
@@ -26,11 +26,10 @@ Future<String?> rumorMimeText(
   if (key == null || nonce == null) return null;
   final encrypted = await fetchOrLoadEncryptedBlob(
     blossomHash: hash,
-    involvedPubkeys: [rumor.pubKey],
+    reader: reader,
     defaultBlossomServers: defaultBlossomServers,
     cache: cache,
     ndk: ndk,
-    pinFor: pinFor,
   );
   final decrypted = await decryptBlob(
     encryptedBytes: encrypted,
