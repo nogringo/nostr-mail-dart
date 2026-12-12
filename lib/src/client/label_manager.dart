@@ -8,6 +8,7 @@ import '../storage/email_repository.dart';
 import '../storage/gift_wrap_repository.dart';
 import '../storage/label_repository.dart';
 import '../storage/tombstone_repository.dart';
+import '../utils/forget_gift_wraps.dart';
 import '../utils/gift_wrap.dart';
 import 'event_bus.dart';
 import 'relay_resolver.dart';
@@ -154,6 +155,7 @@ class LabelManager {
     // Tombstone the label events so they are not re-applied if re-served
     // by a relay (or by NDK's in-memory cache) on a future sync.
     await _tombstones.addMany(targets, recipientPubkey: pubkey);
+    await forgetGiftWraps(_ndk, targets, recipient: pubkey);
 
     await _labels.removeLabel(emailId, label, recipientPubkey: pubkey);
 

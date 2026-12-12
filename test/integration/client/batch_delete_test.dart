@@ -218,5 +218,72 @@ void main() {
       expect(deletionEvents.single.getTags('e'), ['wrap-1']);
       expect(deletionEvents.single.getTags('k'), [giftWrapKind.toString()]);
     });
+
+    Nip01Event wrapFor(String id) => Nip01Event(
+      id: id,
+      pubKey: 'ephemeral-pubkey',
+      createdAt: 1000,
+      kind: giftWrapKind,
+      tags: [
+        ['p', user.keyPair.publicKey],
+      ],
+      content: 'encrypted',
+      sig: 'sig',
+    );
+
+    test('drops the wraps it deletes from the NDK cache', () async {
+      await emails.save(makeRecord('email-1'));
+      final cache = user.ndk.config.cache;
+      await cache.saveEvents([wrapFor('wrap-1'), wrapFor('label-wrap-1')]);
+      await labels.saveLabel(
+        emailId: 'email-1',
+        label: 'state:read',
+        labelEventId: 'label-1',
+        wrapId: 'label-wrap-1',
+        timestamp: 1000,
+        recipientPubkey: user.keyPair.publicKey,
+      );
+      await GiftWrapRepository(user.database).updateUnsealed(
+        giftWrapId: 'wrap-1',
+        recipientPubkey: user.keyPair.publicKey,
+        seal: Nip01Event(
+          pubKey: 'sender-pubkey',
+          createdAt: 1000,
+          kind: 13,
+          tags: const [],
+          content: 'sealed',
+        ),
+        rumor: Nip01Event(
+          id: 'email-1',
+          pubKey: 'sender-pubkey',
+          createdAt: 1000,
+          kind: emailKind,
+          tags: const [],
+          content: 'mime',
+        ),
+      );
+
+      await user.client.delete(['email-1']);
+
+      expect(await cache.loadEvent('wrap-1'), isNull);
+      expect(await cache.loadEvent('label-wrap-1'), isNull);
+    });
+
+    test('removing a label drops its wrap from the NDK cache', () async {
+      await emails.save(makeRecord('email-1'));
+      await user.ndk.config.cache.saveEvent(wrapFor('label-wrap-1'));
+      await labels.saveLabel(
+        emailId: 'email-1',
+        label: 'flag:starred',
+        labelEventId: 'label-1',
+        wrapId: 'label-wrap-1',
+        timestamp: 1000,
+        recipientPubkey: user.keyPair.publicKey,
+      );
+
+      await user.client.removeLabel('email-1', 'flag:starred');
+
+      expect(await user.ndk.config.cache.loadEvent('label-wrap-1'), isNull);
+    });
   });
 }

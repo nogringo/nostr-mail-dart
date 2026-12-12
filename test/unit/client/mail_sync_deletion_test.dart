@@ -36,6 +36,18 @@ void main() {
     const emailId = 'rumor-1';
     const wrapId = 'wrap-1';
 
+    Nip01Event wrapFor(String id, String recipient) => Nip01Event(
+      id: id,
+      pubKey: 'ephemeral-pubkey',
+      createdAt: 1000,
+      kind: giftWrapKind,
+      tags: [
+        ['p', recipient],
+      ],
+      content: 'encrypted',
+      sig: 'sig',
+    );
+
     setUp(() async {
       db = await databaseFactoryMemory.openDatabase(
         'deletion_${DateTime.now().microsecondsSinceEpoch}',
@@ -79,18 +91,10 @@ void main() {
         blossomCache: await openTestBlossomCache('deletion_test'),
       );
 
+      final wrap = wrapFor(wrapId, alice);
+      await ndk.config.cache.saveEvent(wrap);
       await giftWraps.saveOpened(
-        Nip01Event(
-          id: wrapId,
-          pubKey: 'ephemeral-pubkey',
-          createdAt: 1000,
-          kind: giftWrapKind,
-          tags: [
-            ['p', alice],
-          ],
-          content: 'encrypted',
-          sig: 'sig',
-        ),
+        wrap,
         recipientPubkey: alice,
         seal: Nip01Event(
           pubKey: 'sender-pubkey',
@@ -161,6 +165,39 @@ void main() {
 
       expect(await emails.getById(emailId, recipientPubkey: alice), isNull);
       expect(await tombstones.contains(wrapId, recipientPubkey: alice), isTrue);
+    });
+
+    test('drops the wrap it names from the NDK cache', () async {
+      await sync.onDeletion(deletionOf(wrapId));
+
+      expect(await ndk.config.cache.loadEvent(wrapId), isNull);
+    });
+
+    test('drops the wraps of an email named by its rumor id', () async {
+      await sync.onDeletion(deletionOf(emailId));
+
+      expect(await ndk.config.cache.loadEvent(wrapId), isNull);
+    });
+
+    test('leaves a wrap addressed to someone else in the NDK cache', () async {
+      final bob = Bip340.generatePrivateKey().publicKey;
+      await ndk.config.cache.saveEvent(wrapFor('bob-wrap', bob));
+
+      await sync.onDeletion(deletionOf('bob-wrap'));
+
+      expect(await ndk.config.cache.loadEvent('bob-wrap'), isNotNull);
+    });
+
+    test('a rebuild never opens a wrap the account deleted', () async {
+      await ndk.config.cache.saveEvents([
+        wrapFor('unopened-wrap', alice),
+        deletionOf('unopened-wrap'),
+      ]);
+
+      await sync.rebuild();
+
+      expect(await giftWraps.getById('unopened-wrap'), isNull);
+      expect(await ndk.config.cache.loadEvent('unopened-wrap'), isNull);
     });
   });
 }

@@ -64,6 +64,7 @@ import 'storage/models/email_record.dart';
 import 'utils/attachment_extractor.dart';
 import 'utils/blob_fetcher.dart';
 import 'utils/email_mime_text.dart';
+import 'utils/forget_gift_wraps.dart';
 
 /// Main entry-point for the nostr_mail SDK.
 ///
@@ -945,6 +946,7 @@ class NostrMailClient {
         uniqueIds,
         recipientPubkey: pubkey,
       ),
+      forgetGiftWraps(_ndk, deletionIds, recipient: pubkey),
     ]);
 
     for (final id in uniqueIds) {

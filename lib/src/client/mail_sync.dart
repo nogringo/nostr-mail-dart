@@ -27,6 +27,7 @@ import 'cache_window.dart';
 import 'relay_resolver.dart';
 import 'replay_queue.dart';
 import '../utils/event_email_parser.dart';
+import '../utils/forget_gift_wraps.dart';
 import '../utils/gift_wrap.dart';
 import '../utils/rumor_mime_text.dart';
 import 'event_bus.dart';
@@ -360,15 +361,17 @@ class MailSync {
       await onSendersList(event);
     }
 
+    // Deletions before the wraps, which they drop from the cache: a rebuild
+    // never asks the signer to open a wrap the account deleted.
+    for (final event in await _fromCache(deletionFilter(pubkey), window)) {
+      await onDeletion(event);
+    }
+
     await forEachThrottled(
       await _fromCache(emailFilter(pubkey), window),
       maxProcessingConcurrency,
       onGiftWrap,
     );
-
-    for (final event in await _fromCache(deletionFilter(pubkey), window)) {
-      await onDeletion(event);
-    }
 
     await forEachThrottled(
       await _fromCache(publicEmailFilter(pubkey), window),
@@ -727,6 +730,7 @@ class MailSync {
         // re-applied if a relay re-serves it (or if a stale NDK cache
         // hands it back) before the relay has acted on this deletion.
         await _tombstones.add(deletedEventId, recipientPubkey: pubkey);
+        await forgetGiftWraps(_ndk, [deletedEventId], recipient: pubkey);
 
         // A wrap is named by its own id, a public email too. Earlier versions
         // named the rumor, which still matches the email row directly.
@@ -740,17 +744,19 @@ class MailSync {
         if (email != null) {
           await _emails.delete(emailId, recipientPubkey: pubkey);
           await _labels.deleteLabelsForEmail(emailId, recipientPubkey: pubkey);
+          final wrapIds = await _giftWraps.getIdsByRumorIdsForRecipient([
+            emailId,
+          ], recipientPubkey: pubkey);
           // Tombstone the wraps before dropping their rows, so a relay
           // re-serving them costs a lookup rather than a decryption.
           await _tombstones.addMany([
             emailId,
-            ...await _giftWraps.getIdsByRumorIdsForRecipient([
-              emailId,
-            ], recipientPubkey: pubkey),
+            ...wrapIds,
           ], recipientPubkey: pubkey);
           await _giftWraps.removeByRumorIdsForRecipient([
             emailId,
           ], recipientPubkey: pubkey);
+          await forgetGiftWraps(_ndk, wrapIds, recipient: pubkey);
           _bus.emit(EmailDeleted(emailId: emailId));
           continue;
         }
