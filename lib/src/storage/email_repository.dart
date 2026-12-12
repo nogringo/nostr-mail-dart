@@ -370,6 +370,26 @@ class EmailRepository {
     return [for (final row in rows) row.read(emails.blossomHash)!];
   }
 
+  /// The blobs of [hashes] an email of [recipientPubkey] still stores,
+  /// downloaded or not.
+  Future<Set<String>> referencedBlobs(
+    Iterable<String> hashes, {
+    required String recipientPubkey,
+  }) async {
+    final wanted = hashes.toSet();
+    if (wanted.isEmpty) return {};
+    final emails = _db.emails;
+    final rows =
+        await (_db.selectOnly(emails, distinct: true)
+              ..addColumns([emails.blossomHash])
+              ..where(
+                emails.recipientPubkey.equals(recipientPubkey) &
+                    emails.blossomHash.isIn(wanted),
+              ))
+            .get();
+    return {for (final row in rows) row.read(emails.blossomHash)!};
+  }
+
   /// What a mail export needs of every email of [recipientPubkey], oldest
   /// first.
   Future<List<ExportedEmail>> exportRows({

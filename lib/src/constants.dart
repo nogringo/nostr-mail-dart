@@ -28,6 +28,10 @@ const metadataKind = 0;
 /// Blossom server list event kind (BUD-01/03)
 const blossomServerListKind = 10063;
 
+/// Blossom inbox server list event kind, where others send an account its
+/// blobs ([BUD: Inbox servers](https://openspecs.uid.ovh/spec/npub1kg4sdvz3l4fr99n2jdz2vdxe2mpacva87hkdetv76ywacsfq5leqquw5te/bud-inbox-servers))
+const blossomInboxServerListKind = 11708;
+
 /// Kind of the event a Blossom request authorizes itself with (BUD-11)
 const blossomAuthorizationKind = 24242;
 

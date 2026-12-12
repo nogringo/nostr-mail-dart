@@ -248,8 +248,8 @@ class EmailSender {
         : [
             ...await _uploadBlob(
               rawContent,
-              _blossomServers({senderPubkey}),
-              senderPubkey,
+              readers: {senderPubkey},
+              senderPubkey: senderPubkey,
               pinBy: blobPinHolder(senderPubkey),
             ),
             ...summaryTags(message),
@@ -410,26 +410,35 @@ class EmailSender {
     var senderBlobTags = const <List<String>>[];
     var recipientBlobTags = const <List<String>>[];
     if (!senderInline) {
-      final servers = _blossomServers({
+      // Anyone may read a public email, and finds it on the sender's servers.
+      final recipientReaders = {
         ...recipientPubkeys,
-        if (keepCopy) senderPubkey,
-      });
+        if (isPublic) senderPubkey,
+      };
+      final sameContent = recipientContent == rawContent;
       // Bcc is no summary tag, so both copies share them.
       final summary = summaryTags(message);
       senderBlobTags = [
         ...await _uploadBlob(
           rawContent,
-          servers,
-          senderPubkey,
+          readers: {
+            if (keepCopy) senderPubkey,
+            if (sameContent) ...recipientReaders,
+          },
+          senderPubkey: senderPubkey,
           pinBy: blobPinHolder(senderPubkey),
         ),
         ...summary,
       ];
-      if (recipientContent == rawContent) {
+      if (sameContent) {
         recipientBlobTags = senderBlobTags;
       } else if (!recipientInline) {
         recipientBlobTags = [
-          ...await _uploadBlob(recipientContent, servers, senderPubkey),
+          ...await _uploadBlob(
+            recipientContent,
+            readers: recipientReaders,
+            senderPubkey: senderPubkey,
+          ),
           ...summary,
         ];
       }
@@ -642,22 +651,18 @@ class EmailSender {
     blobSha256: rumor.getFirstTag('x'),
   );
 
-  /// A reader looks for a blob on its own servers and the defaults, so each
-  /// participant without a list falls back to the defaults.
-  UrlSet _blossomServers(Set<String> pubkeys) {
-    final defaults = UrlSet.explicit(_defaultBlossomServers);
-    if (pubkeys.isEmpty) return defaults;
-    return UrlSet.union([
-      for (final pubkey in pubkeys)
-        UrlSet.fallback([UrlSet.blossom(pubkey), defaults]),
-    ]);
-  }
-
-  /// Encrypts [content] into a Blossom blob and returns the tags pointing to it.
+  /// Encrypts [content] into a Blossom blob, queues it for each of [readers]
+  /// and returns the tags pointing to it.
+  ///
+  /// The sender's own copy goes to its Blossom servers, signed by the account
+  /// and so pinned for it. Any other reader gets the blob on its inbox
+  /// servers, or its Blossom servers without an inbox list, pinned for it
+  /// alone (BUD: Inbox servers). Without either list, the defaults, which
+  /// every reader asks too.
   Future<List<List<String>>> _uploadBlob(
-    String content,
-    UrlSet servers,
-    String senderPubkey, {
+    String content, {
+    required Set<String> readers,
+    required String senderPubkey,
     String? pinBy,
   }) async {
     final encryptedBlob = await encryptBlob(
@@ -670,14 +675,23 @@ class EmailSender {
       type: 'application/octet-stream',
       pinBy: pinBy,
     );
-    // The pubkey binds every retry to the sending account instead of
-    // whoever happens to be logged in when the retry fires.
-    await _blossomUploadQueue.upload(
-      sha256: descriptor.sha256,
-      serverSet: servers,
-      contentType: 'application/octet-stream',
-      pubkey: senderPubkey,
-    );
+    final defaults = UrlSet.explicit(_defaultBlossomServers);
+    for (final reader in readers) {
+      final own = reader == senderPubkey;
+      // The pubkey binds every retry to the sending account instead of
+      // whoever happens to be logged in when the retry fires.
+      await _blossomUploadQueue.upload(
+        sha256: descriptor.sha256,
+        serverSet: UrlSet.fallback([
+          if (!own) UrlSet.blossomInbox(reader),
+          UrlSet.blossom(reader),
+          defaults,
+        ]),
+        contentType: 'application/octet-stream',
+        pubkey: senderPubkey,
+        pinFor: [if (!own) reader],
+      );
+    }
     return [
       ['x', descriptor.sha256],
       ['encryption-algorithm', 'aes-gcm'],

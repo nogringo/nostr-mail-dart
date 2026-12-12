@@ -63,6 +63,8 @@ import 'storage/models/email_query.dart';
 import 'storage/models/email_record.dart';
 import 'utils/attachment_extractor.dart';
 import 'utils/blob_fetcher.dart';
+import 'utils/delete_blob.dart';
+import 'utils/release_blobs.dart';
 import 'utils/email_mime_text.dart';
 import 'utils/forget_gift_wraps.dart';
 
@@ -955,6 +957,20 @@ class NostrMailClient {
       _bus.emit(EmailDeleted(emailId: id));
     }
 
+    final released = await releaseUnusedBlobs(
+      {for (final email in emails) ?email.blossomHash},
+      pubkey: pubkey,
+      emails: _emailRepo,
+      cache: _blossomCache,
+    );
+    _unpinReceivedBlobs(
+      {
+        for (final email in emails)
+          if (email.senderPubkey != pubkey) ?email.blossomHash,
+      }.intersection(released),
+      pubkey,
+    ).ignore();
+
     if (signed == null) return;
     final targets = <UrlSet>[
       if (targetKinds.contains(giftWrapKind))
@@ -966,6 +982,22 @@ class NostrMailClient {
       signed,
       relaySet: UrlSet.union(targets),
       pubkey: pubkey,
+    );
+  }
+
+  /// Removes [pubkey]'s pin of the received [hashes] from its own servers
+  /// (Blob pinning BUD), where a sender pinned them for it. Best effort and
+  /// not retried, like signature images: the servers may be unreachable, and
+  /// the key is gone anyway. A sent copy is left alone, since a server that
+  /// does not pin may drop the blob for its recipients.
+  Future<void> _unpinReceivedBlobs(Set<String> hashes, String pubkey) async {
+    if (hashes.isEmpty) return;
+    final signer = _ndk.accounts.accounts[pubkey]?.signer;
+    if (signer == null || !signer.canSign()) return;
+    await deleteBlobs(
+      sha256s: hashes,
+      servers: await readerBlossomServers(_ndk.config.cache, pubkey),
+      signer: signer,
     );
   }
 

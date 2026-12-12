@@ -17,17 +17,37 @@ class MockBlossomServer {
   /// Status every upload is refused with, when set.
   final int? rejectUploadsWith;
 
+  /// Serves a blob only to the pubkeys that pin it, with a `get` token, as a
+  /// private inbox server does (Blob pinning BUD).
+  final bool private;
+
+  /// Every `GET /<sha256>`, with the pubkey of its `get` token if any.
+  final List<({String sha256, String? pubkey})> gets = [];
+
+  /// Every authorized `DELETE /<sha256>`, with the pubkey of its token.
+  final List<({String sha256, String pubkey})> deletes = [];
+
   /// report kind
   static const int kReport = 1984;
 
-  MockBlossomServer({this.port = 3000, this.rejectUploadsWith});
+  MockBlossomServer({
+    this.port = 3000,
+    this.rejectUploadsWith,
+    this.private = false,
+  });
+
+  /// The pubkeys pinning [sha256], empty when the blob is not stored.
+  Set<String> pinsOf(String sha256) => {...?_blobs[sha256]?.pinnedBy};
 
   Router _createRouter() {
     final router = Router();
 
     // GET /<sha256> - Get Blob
     router.get('/<sha256>', (Request request, String sha256) {
-      if (!_blobs.containsKey(sha256)) {
+      final reader = _authEvent(request, 'get')?['pubkey'] as String?;
+      gets.add((sha256: sha256, pubkey: reader));
+      if (!_blobs.containsKey(sha256) ||
+          (private && !_blobs[sha256]!.pinnedBy.contains(reader))) {
         return Response.notFound('Blob not found');
       }
       return Response.ok(
@@ -64,25 +84,11 @@ class MockBlossomServer {
         return Response(status, body: 'refused by the mock');
       }
 
-      // Check for authorization header
-      final authHeader = request.headers['authorization'];
-
-      if (authHeader == null) {
-        return Response.forbidden('Missing authorization');
+      final authEvent = _authEvent(request, 'upload');
+      if (authEvent == null) {
+        return Response.forbidden('Missing or invalid authorization');
       }
-
-      final String uploader;
-      try {
-        final authEvent = json.decode(
-          utf8.decode(base64Decode(authHeader.split(' ')[1])),
-        );
-        if (!_verifyAuthEvent(authEvent, 'upload')) {
-          return Response.forbidden('Invalid authorization event');
-        }
-        uploader = authEvent['pubkey'];
-      } catch (e) {
-        return Response.forbidden('Invalid authorization format');
-      }
+      final uploader = authEvent['pubkey'] as String;
 
       // Read the request body
       final bytes = await request.read().expand((chunk) => chunk).toList();
@@ -92,12 +98,19 @@ class MockBlossomServer {
       final contentType =
           request.headers['content-type'] ?? 'application/octet-stream';
 
-      _blobs[sha256] = _BlobEntry(
-        data: data,
-        contentType: contentType,
-        uploader: uploader,
-        uploadedAt: DateTime.now(),
-      );
+      final pins = _pinsOf(authEvent);
+      final existing = _blobs[sha256];
+      if (existing != null) {
+        existing.pinnedBy.addAll(pins);
+      } else {
+        _blobs[sha256] = _BlobEntry(
+          data: data,
+          contentType: contentType,
+          uploader: uploader,
+          uploadedAt: DateTime.now(),
+          pinnedBy: pins,
+        );
+      }
 
       return Response.ok(
         json.encode({
@@ -113,21 +126,8 @@ class MockBlossomServer {
 
     // GET /list/<pubkey> - List Blobs
     router.get('/list/<pubkey>', (Request request, String pubkey) {
-      final authHeader = request.headers['authorization'];
-
-      if (authHeader == null) {
-        return Response.forbidden('Missing authorization');
-      }
-
-      try {
-        final authEvent = json.decode(
-          utf8.decode(base64Decode(authHeader.split(' ')[1])),
-        );
-        if (!_verifyAuthEvent(authEvent, 'list')) {
-          return Response.forbidden('Invalid authorization event');
-        }
-      } catch (e) {
-        return Response.forbidden('Invalid authorization format');
+      if (_authEvent(request, 'list') == null) {
+        return Response.forbidden('Missing or invalid authorization');
       }
 
       final since = int.tryParse(request.url.queryParameters['since'] ?? '');
@@ -161,23 +161,11 @@ class MockBlossomServer {
 
     // DELETE /<sha256> - Delete Blob
     router.delete('/<sha256>', (Request request, String sha256) {
-      final authHeader = request.headers['authorization'];
-      if (authHeader == null) {
-        return Response.forbidden('Missing authorization');
+      final authEvent = _authEvent(request, 'delete');
+      if (authEvent == null) {
+        return Response.forbidden('Missing or invalid authorization');
       }
-
-      final Map<String, dynamic> authEvent;
-      try {
-        authEvent = json.decode(
-          utf8.decode(base64Decode(authHeader.split(' ')[1])),
-        );
-
-        if (!_verifyAuthEvent(authEvent, 'delete')) {
-          return Response.forbidden('Invalid authorization event');
-        }
-      } catch (e) {
-        return Response.forbidden('Invalid authorization format');
-      }
+      deletes.add((sha256: sha256, pubkey: authEvent['pubkey'] as String));
 
       if (!_blobs.containsKey(sha256)) {
         return Response.notFound('Blob not found');
@@ -186,34 +174,22 @@ class MockBlossomServer {
       final namesBlob = (authEvent['tags'] as List).any(
         (tag) => tag.length >= 2 && tag[0] == 'x' && tag[1] == sha256,
       );
-      if (!namesBlob || authEvent['pubkey'] != _blobs[sha256]!.uploader) {
-        return Response.forbidden('Not the uploader of this blob');
+      // Only the signer's pin goes, and the blob with the last one.
+      final pins = _blobs[sha256]!.pinnedBy;
+      if (!namesBlob || !pins.remove(authEvent['pubkey'])) {
+        return Response.forbidden('Not a pin of this blob');
       }
 
-      _blobs.remove(sha256);
+      if (pins.isEmpty) _blobs.remove(sha256);
       return Response(200);
     });
 
     router.put('/mirror', (Request request) async {
-      // Check for authorization header
-      final authHeader = request.headers['authorization'];
-
-      if (authHeader == null) {
-        return Response.forbidden('Missing authorization');
+      final authEvent = _authEvent(request, 'upload');
+      if (authEvent == null) {
+        return Response.forbidden('Missing or invalid authorization');
       }
-
-      final String uploader;
-      try {
-        final authEvent = json.decode(
-          utf8.decode(base64Decode(authHeader.split(' ')[1])),
-        );
-        if (!_verifyAuthEvent(authEvent, 'upload')) {
-          return Response.forbidden('Invalid authorization event');
-        }
-        uploader = authEvent['pubkey'];
-      } catch (e) {
-        return Response.forbidden('Invalid authorization format');
-      }
+      final uploader = authEvent['pubkey'] as String;
 
       // Parse the request body to get the URL
       final String body = await request.readAsString();
@@ -260,6 +236,7 @@ class MockBlossomServer {
               'application/octet-stream',
           uploader: uploader,
           uploadedAt: DateTime.now(),
+          pinnedBy: _pinsOf(authEvent),
         );
 
         httpClient.close();
@@ -320,6 +297,36 @@ class MockBlossomServer {
     return sha256.convert(data).toString();
   }
 
+  /// The kind 24242 event of [request]'s `Authorization: Nostr` header when
+  /// it authorizes [type], base64url without padding as BUD-11 sends it.
+  Map<String, dynamic>? _authEvent(Request request, String type) {
+    final header = request.headers['authorization'];
+    if (header == null || !header.startsWith('Nostr ')) return null;
+    try {
+      final event =
+          json.decode(
+                utf8.decode(
+                  base64Url.decode(
+                    base64Url.normalize(header.substring('Nostr '.length)),
+                  ),
+                ),
+              )
+              as Map<String, dynamic>;
+      return _verifyAuthEvent(event, type) ? event : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Who an upload pins the blob for: its `p` tags, or else its signer.
+  static Set<String> _pinsOf(Map<String, dynamic> authEvent) {
+    final pins = {
+      for (final tag in authEvent['tags'] as List)
+        if (tag.length >= 2 && tag[0] == 'p') tag[1] as String,
+    };
+    return pins.isEmpty ? {authEvent['pubkey'] as String} : pins;
+  }
+
   bool _verifyAuthEvent(Map<String, dynamic> event, String type) {
     // Simple verification for testing purposes
     if (event['kind'] != 24242) return false;
@@ -338,12 +345,14 @@ class _BlobEntry {
   final String contentType;
   final String uploader;
   final DateTime uploadedAt;
+  final Set<String> pinnedBy;
 
   _BlobEntry({
     required this.data,
     required this.contentType,
     required this.uploader,
     required this.uploadedAt,
+    required this.pinnedBy,
   });
 }
 

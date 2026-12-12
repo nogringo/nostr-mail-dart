@@ -1,12 +1,13 @@
 ## 10.0.0
 
-Resolves NIP-05 addresses with `dostr_nip05` instead of `ndk.nip05`, no longer goes through ndk's gift wrap and Blossom helpers, takes the sender of an email from its seal, and can hold back the Blossom body of a received email past a size limit set per sender verdict.
+Resolves NIP-05 addresses with `dostr_nip05` instead of `ndk.nip05`, no longer goes through ndk's gift wrap and Blossom helpers, takes the sender of an email from its seal, can hold back the Blossom body of a received email past a size limit set per sender verdict, and sends each recipient its Blossom blob on its [inbox servers](https://openspecs.uid.ovh/spec/npub1kg4sdvz3l4fr99n2jdz2vdxe2mpacva87hkdetv76ywacsfq5leqquw5te/bud-inbox-servers), pinned for it.
 
 ### Upgrading
 
+- Needs `url_set_for_ndk` with `UrlSet.blossomInbox` and `blossom_upload_queue_shim_for_ndk` with `pinFor`.
 - Add `dostr_nip05: ^0.1.0` and pass a `Nip05Resolver` to `resolveRecipient` in place of `ndk`. Give the same one to `create` so the client looks bridges up through the same cache.
 - Pass `senderPubkey` to `parseEmailEvent`: the seal's pubkey for a gift-wrapped rumor, the event's own for a signed public email.
-- Nothing to migrate locally. The schema moves to 13 and the emails are rebuilt from the NDK cache on first open, without network or signer, each with the sender its seal proves.
+- Nothing to migrate locally. The schema moves to 13 and the emails are rebuilt from the NDK cache on first open, without network or signer, each with the sender its seal proves. Deliveries of emails sent before keep reading their single upload entry.
 
 ### Breaking
 
@@ -23,6 +24,7 @@ Resolves NIP-05 addresses with `dostr_nip05` instead of `ndk.nip05`, no longer g
 - **A held-back email lists with the `subject`, `from`, `to` and `date` tags of its rumor**, which [Large MIME Support](https://github.com/nogringo/protocols/blob/main/nostr-mail-large-mime-support.md) lets a sender repeat, as an inbound bridge does. Its `mime` holds them as headers until the body replaces them.
 - **An email sent through Blossom carries these tags.** `to` lists the To addresses only, never a Bcc one, and is left out past 1,000 characters; `subject` is cut at 300, so the rumor always fits NIP-44.
 - **`Email.mailFrom` is the rumor's `mail-from` tag**, the envelope sender of a bridged email. A held-back bridged email whose rumor has no `from` tag is keyed by it in `senderKey`, and has it as `sender`, until its body gives the From address.
+- **`blossomInboxServerListKind` (11708).** The sync keeps the account's own inbox server list in the NDK cache, with its other lists.
 
 ### Changed
 
@@ -30,6 +32,10 @@ Resolves NIP-05 addresses with `dostr_nip05` instead of `ndk.nip05`, no longer g
 - **A backup and an mbox export leave out the bodies held back** instead of downloading them. A backup still holds their gift wraps, so a restore stores them held back again, and an export counts them in `missingEmails`.
 - **Gift wraps no longer go through `ndk.giftWrap`.** It wrote the decrypted seal and rumor of every wrap it opened to the NDK cache, next to the copy the mail store already keeps, and sealed with whichever account was logged in when the call landed. The SDK now seals with the signer of the email's author, opens a wrap with the signer of the account it is addressed to, and writes nothing it decrypts to the NDK cache. A seal whose signature does not hold is given up on at once, instead of after `maxSignerAttempts` with a remote signer. The rebuild this version runs on first open removes what `ndk.giftWrap` left in the NDK cache.
 - **A gift wrap no longer keeps a copy of its event in the mail store once processed.** The NDK cache holds it already: `gift_wraps` keeps the event only while the wrap is owed work, and `getGiftWrap` reads a processed one from the cache.
+- **A large email's blob is queued once per reader.** The sender's own copy goes to its Blossom servers (kind 10063), signed by the account, as before. Each recipient's goes to its inbox servers (kind 11708), else its Blossom servers, else the defaults, with a `p` tag that pins it for that recipient alone ([Blob pinning](https://openspecs.uid.ovh/spec/npub1kg4sdvz3l4fr99n2jdz2vdxe2mpacva87hkdetv76ywacsfq5leqquw5te/bud-blob-pinning)), and is signed by a throwaway key: the server never learns who sent it. A public email's blob also goes to the sender's servers, where anyone may read it. A Bcc blob no longer reaches the recipients' servers, and the sender's own copy no longer reaches theirs when it differs.
+- **A blob is looked for on the reader's inbox servers first**, then its Blossom servers, then the defaults. The reader's own servers get a BUD-11 `get` token it signs, scoped to that server and reused for an hour, so a private inbox server serves it. The defaults and the sender's servers are still asked anonymously. A reader that cannot sign asks anonymously everywhere.
+- **`watchDelivery` follows each recipient's own upload entry**, so a recipient's blob lists its inbox servers, and `retryDelivery` pushes each entry still owed.
+- **`delete` removes the account's pin of a received email's blob** once no other email of the account stores it, with a `DELETE /<sha256>` on its own servers (kind 11708, then 10063). On a server that pins, that removes this pin alone, and the sender cannot tell. It is best effort and not retried, and one signature covers up to 40 blobs. A sent copy keeps its pin, since a server that does not pin may drop the blob for every recipient.
 
 ### Fixed
 
@@ -39,6 +45,7 @@ Resolves NIP-05 addresses with `dostr_nip05` instead of `ndk.nip05`, no longer g
 - **A server serving the wrong bytes no longer loses a large email.** The bytes of a downloaded blob were cached without checking their hash: bytes from a faulty server failed to decrypt, the email was marked failed for good, and the bad bytes stayed in the cache. A blob is now downloaded with a plain `GET /<sha256>` instead of `ndk.blossom.getBlob`, and a server whose bytes do not match the sha256 is skipped for the next one.
 - **A sender could learn when and from where its email was downloaded.** A blob was asked first of the servers in the most recent kind 10063 of the sender and recipient, so a sender running its own server saw the address of every download, and when: right after delivery, since the sync downloads on its own. A blob is now asked of the recipient's own servers, then the defaults, where [Large MIME Support](https://github.com/nogringo/protocols/blob/main/nostr-mail-large-mime-support.md) has a sender upload it. Only `downloadEmail` asks the sender's servers, last. The lists of a download, and of a signature image's deletion, are read from the NDK cache instead of being queried on NDK's bootstrap relays.
 - **Removing a signature image deletes its blob from the Blossom servers.** `ndk.blossom.deleteBlob` signed the deletion with a throwaway key whenever ndk had no `AuthHandler`, so servers refused it and the blob stayed. The deletion is now a plain `DELETE /<sha256>` signed by the account that uploaded it.
+- **A deleted email lets its Blossom blob go from the cache** once no other email of the account stores it, on the device that deletes it and on every other one when the sync applies the deletion. The account's pin was kept for good, so the cache could never evict the blob.
 
 ## 9.0.0
 

@@ -138,7 +138,11 @@ class SignatureImageManager {
       ...await cachedBlossomServers(_ndk.config.cache, pubkey),
       ..._defaultBlossomServers,
     };
-    await deleteBlob(sha256: key, servers: servers.toList(), signer: signer);
+    await deleteBlobs(
+      sha256s: [key],
+      servers: servers.toList(),
+      signer: signer,
+    );
   }
 
   static final _imgSrc = RegExp(

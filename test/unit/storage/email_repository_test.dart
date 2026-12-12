@@ -294,6 +294,23 @@ void main() {
         expect(one.map((r) => r.id), ['h2']);
       });
 
+      test('referencedBlobs names the given blobs still stored', () async {
+        await repo.save(heldBack('h1'));
+        await repo.save(heldBack('h2'));
+
+        expect(
+          await repo.referencedBlobs([
+            'hash-h1',
+            'hash-gone',
+          ], recipientPubkey: rpk),
+          {'hash-h1'},
+        );
+        expect(
+          await repo.referencedBlobs(['hash-h1'], recipientPubkey: 'other'),
+          isEmpty,
+        );
+      });
+
       test('their blobs stay out of a backup', () async {
         await repo.save(heldBack('h1'));
 

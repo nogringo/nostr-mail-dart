@@ -53,7 +53,7 @@ Filter draftFilter(String pubkey) =>
       ..setTag('k', [emailKind.toString()]);
 
 /// Filter for metadata and relay lists
-/// (kinds 0, 10002, 10013, 10050, 10063).
+/// (kinds 0, 10002, 10013, 10050, 10063, 11708).
 Filter metadataFilter(String pubkey) => Filter(
   kinds: [
     metadataKind,
@@ -61,6 +61,7 @@ Filter metadataFilter(String pubkey) => Filter(
     privateRelayListKind,
     dmRelayListKind,
     blossomServerListKind,
+    blossomInboxServerListKind,
   ],
   authors: [pubkey],
 );

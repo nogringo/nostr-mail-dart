@@ -29,6 +29,7 @@ import 'replay_queue.dart';
 import '../utils/event_email_parser.dart';
 import '../utils/forget_gift_wraps.dart';
 import '../utils/gift_wrap.dart';
+import '../utils/release_blobs.dart';
 import '../utils/rumor_mime_text.dart';
 import 'event_bus.dart';
 import 'filters.dart';
@@ -745,6 +746,12 @@ class MailSync {
         final email = await _emails.getById(emailId, recipientPubkey: pubkey);
         if (email != null) {
           await _emails.delete(emailId, recipientPubkey: pubkey);
+          await releaseUnusedBlobs(
+            [?email.blossomHash],
+            pubkey: pubkey,
+            emails: _emails,
+            cache: _blossomCache,
+          );
           await _labels.deleteLabelsForEmail(emailId, recipientPubkey: pubkey);
           final wrapIds = await _giftWraps.getIdsByRumorIdsForRecipient([
             emailId,

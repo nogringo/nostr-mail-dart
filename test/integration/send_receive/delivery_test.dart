@@ -1,3 +1,4 @@
+import 'package:ndk/ndk.dart';
 import 'package:nostr_mail/nostr_mail.dart';
 import 'package:test/test.dart';
 
@@ -127,6 +128,59 @@ void main() {
       expect(only.relays.single.status, DeliveryStatus.delivered);
       expect(only.blob?.status, DeliveryStatus.failed);
       expect(only.status, DeliveryStatus.failed);
+    },
+    timeout: const Timeout(Duration(seconds: 120)),
+  );
+
+  test(
+    'a large email is delivered to the inbox server of its recipient',
+    () async {
+      final relay = await startRelay(MockRelay(name: 'delivery-inbox'));
+      final inbox = MockBlossomServer(port: 3483);
+      final defaults = MockBlossomServer(port: 3484);
+      for (final server in [inbox, defaults]) {
+        await server.start();
+        addTearDown(server.stop);
+      }
+      final inboxUrl = 'http://localhost:${inbox.port}';
+
+      final sender = await user(
+        'delivery_inbox_sender',
+        relay,
+        blossom: defaults,
+      );
+      final recipient = await user(
+        'delivery_inbox_recipient',
+        relay,
+        blossom: defaults,
+      );
+      final inboxList = await recipient.ndk.accounts.sign(
+        Nip01Event(
+          pubKey: recipient.keyPair.publicKey,
+          kind: blossomInboxServerListKind,
+          tags: [
+            ['server', inboxUrl],
+          ],
+          content: '',
+        ),
+      );
+      await recipient.ndk.broadcast
+          .broadcast(nostrEvent: inboxList, specificRelays: [relay.url])
+          .broadcastDoneFuture;
+
+      await sender.client.send(
+        to: [NostrRecipient.fromPubkey(recipient.keyPair.publicKey)],
+        subject: 'Inbox',
+        body: 'A' * (100 * 1024),
+      );
+
+      final delivery = await settled(sender);
+      final only = delivery.recipients.single;
+      expect(only.status, DeliveryStatus.delivered);
+      expect(only.blob!.servers.map((s) => s.url), [inboxUrl]);
+      expect(delivery.selfCopy!.blob!.servers.map((s) => s.url), [
+        'http://localhost:${defaults.port}',
+      ]);
     },
     timeout: const Timeout(Duration(seconds: 120)),
   );

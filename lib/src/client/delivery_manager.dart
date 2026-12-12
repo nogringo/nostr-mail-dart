@@ -43,9 +43,12 @@ class DeliveryManager {
           _broadcastQueue.watch(target.eventId, pubkey: senderPubkey),
           target.blobSha256 == null
               ? Stream<QueuedBlobUpload?>.value(null)
-              : _blossomUploadQueue.watch(
-                  target.blobSha256!,
-                  pubkey: senderPubkey,
+              : Stream.fromFuture(_pinFor(target, senderPubkey)).asyncExpand(
+                  (pinFor) => _blossomUploadQueue.watch(
+                    target.blobSha256!,
+                    pubkey: senderPubkey,
+                    pinFor: pinFor,
+                  ),
                 ),
           (broadcast, upload) => (target, broadcast, upload),
         ),
@@ -110,15 +113,41 @@ class DeliveryManager {
         await _broadcastQueue.rebroadcast(target.eventId, pubkey: senderPubkey);
       }
     }
-    for (final sha256 in targets.map((t) => t.blobSha256).nonNulls.toSet()) {
+    final uploads = <String, QueuedBlobUpload>{};
+    for (final target in targets.where((t) => t.blobSha256 != null)) {
       final upload = await _blossomUploadQueue.get(
-        sha256,
+        target.blobSha256!,
         pubkey: senderPubkey,
+        pinFor: await _pinFor(target, senderPubkey),
       );
-      if (upload != null && upload.status != BlobUploadStatus.delivered) {
-        await _blossomUploadQueue.reupload(sha256, pubkey: senderPubkey);
+      if (upload != null) uploads[upload.key] = upload;
+    }
+    for (final upload in uploads.values) {
+      if (upload.status != BlobUploadStatus.delivered) {
+        await _blossomUploadQueue.reupload(
+          upload.sha256,
+          pubkey: senderPubkey,
+          pinFor: upload.pinFor,
+        );
       }
     }
+  }
+
+  /// The pins [target]'s blob was queued with: none for the sender's own
+  /// copy, the recipient otherwise. An email sent before inbox servers queued
+  /// one entry, without pins, for all its readers.
+  Future<List<String>> _pinFor(
+    DeliveryTarget target,
+    String senderPubkey,
+  ) async {
+    if (target.recipientPubkey == senderPubkey) return const [];
+    final pinFor = [target.recipientPubkey];
+    final pinned = await _blossomUploadQueue.get(
+      target.blobSha256!,
+      pubkey: senderPubkey,
+      pinFor: pinFor,
+    );
+    return pinned == null ? const [] : pinFor;
   }
 
   Future<EmailDelivery?> _build(
@@ -179,21 +208,26 @@ class DeliveryManager {
         ),
   ];
 
-  /// The servers of [upload] that [readers] fetch the blob from: their own,
-  /// and the defaults, as `fetchOrLoadEncryptedBlob` does.
+  /// The servers of [upload] that [readers] fetch the blob from. An entry
+  /// pinned for a reader holds its servers alone. One shared by every reader
+  /// is narrowed to their own servers and the defaults, as
+  /// `fetchOrLoadEncryptedBlob` asks.
   Future<List<UrlDelivery>> _servers(
     QueuedBlobUpload upload, {
     required Set<String> readers,
   }) async {
-    final readable = {
-      for (final pubkey in readers)
-        ...await cachedBlossomServers(_ndk.config.cache, pubkey),
-      ...?_defaultBlossomServers,
-      ...recommendedBlossomServers,
-    }.map(_normalize).toSet();
-    final counted = upload.servers.where(readable.contains).toList();
-    // A server list missing from the cache must not leave the blob pending.
-    final servers = counted.isEmpty ? upload.servers : counted;
+    var servers = upload.servers;
+    if (upload.pinFor.isEmpty) {
+      final readable = {
+        for (final pubkey in readers)
+          ...await cachedBlossomServers(_ndk.config.cache, pubkey),
+        ...?_defaultBlossomServers,
+        ...recommendedBlossomServers,
+      }.map(_normalize).toSet();
+      final counted = servers.where(readable.contains).toList();
+      // A server list missing from the cache must not leave the blob pending.
+      if (counted.isNotEmpty) servers = counted;
+    }
 
     return [
       for (final url in servers)
