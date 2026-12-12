@@ -238,6 +238,73 @@ void main() {
       });
     });
 
+    group('held-back bodies', () {
+      /// What the sync stores of a Blossom email it did not download.
+      EmailRecord heldBack(String id, {String? mailFrom, int? blobSize}) =>
+          EmailRecord.fromEmail(
+            Email(
+              id: id,
+              senderPubkey: 'bridge',
+              recipientPubkey: rpk,
+              lightMimeText: '',
+              attachmentRefs: const [],
+              blossomHash: 'hash-$id',
+              decryptionKey: 'key',
+              decryptionNonce: 'nonce',
+              createdAt: DateTime.fromMillisecondsSinceEpoch(1000),
+              isBridged: mailFrom != null,
+              mailFrom: mailFrom,
+              blobSize: blobSize,
+              isDownloaded: false,
+            ),
+          );
+
+      test('an email held back keeps its envelope and size', () async {
+        await repo.save(heldBack('h1', mailFrom: 'Bob@Mail.com', blobSize: 42));
+
+        final summary = (await repo.getSummary('h1', recipientPubkey: rpk))!;
+        expect(summary.isDownloaded, isFalse);
+        expect(summary.blobSize, 42);
+        expect(summary.from, 'Bob@Mail.com');
+        expect(summary.senderKey, 'bridge:bob@mail.com');
+        expect(summary.subject, isEmpty);
+        expect(summary.folder, 'requests');
+
+        final email = (await repo.getById(
+          'h1',
+          recipientPubkey: rpk,
+        ))!.toEmail();
+        expect(email.isDownloaded, isFalse);
+        expect(email.senderKey, 'bridge:bob@mail.com');
+        expect(email.date, DateTime.fromMillisecondsSinceEpoch(1000));
+      });
+
+      test('pendingDownloads lists them, by sender when asked', () async {
+        await save(makeRecord('done'));
+        await repo.save(heldBack('h1', mailFrom: 'a@x.com'));
+        await repo.save(heldBack('h2', mailFrom: 'b@x.com'));
+
+        final all = await repo.pendingDownloads(recipientPubkey: rpk);
+        expect(all.map((r) => r.id), unorderedEquals(['h1', 'h2']));
+
+        final one = await repo.pendingDownloads(
+          recipientPubkey: rpk,
+          senderKeys: ['bridge:b@x.com'],
+        );
+        expect(one.map((r) => r.id), ['h2']);
+      });
+
+      test('their blobs stay out of a backup', () async {
+        await repo.save(heldBack('h1'));
+
+        expect(await repo.blossomBlobs(recipientPubkey: rpk), isEmpty);
+        expect(
+          (await repo.exportRows(recipientPubkey: rpk)).single.downloaded,
+          isFalse,
+        );
+      });
+    });
+
     group('query', () {
       test('returns records sorted by date descending', () async {
         await save(

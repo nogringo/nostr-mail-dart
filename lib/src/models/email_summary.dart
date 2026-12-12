@@ -62,6 +62,14 @@ class EmailSummary {
   final bool isPublic;
   final bool isBridged;
 
+  /// False while the Blossom body waits for a download: [subject], [preview]
+  /// and the recipients are then empty, and [from] is the envelope sender of
+  /// a bridged email, empty otherwise. See `NostrMailClient.downloadEmail`.
+  final bool isDownloaded;
+
+  /// See `Email.blobSize`.
+  final int? blobSize;
+
   const EmailSummary({
     required this.id,
     required this.senderPubkey,
@@ -82,6 +90,8 @@ class EmailSummary {
     this.attachmentRefs = const [],
     this.labels = const [],
     this.tags = const [],
+    this.isDownloaded = true,
+    this.blobSize,
   });
 
   bool get hasAttachments => attachmentRefs.isNotEmpty;

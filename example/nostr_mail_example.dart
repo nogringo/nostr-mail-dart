@@ -60,6 +60,8 @@ void main() async {
     blossomCache: blossomCache,
     syncEngine: syncEngine,
     nip05Resolver: nip05Resolver,
+    // Strangers' emails past 1 MiB and spam wait for downloadEmail().
+    downloadLimits: const DownloadLimits(unknown: 1024 * 1024, blocked: 0),
   );
 
   // The sync engine keeps the ndk cache filled and revisits it on its own, so
@@ -78,10 +80,14 @@ void main() async {
   // Watch for all mail events in real-time
   client.watch().listen((event) {
     switch (event) {
+      case EmailReceived(:final email) when !email.isDownloaded:
+        print('New email of ${email.blobSize ?? '?'} bytes, not downloaded');
       case EmailReceived():
         print(
           'New email from ${event.email.mime.fromEmail}: ${event.email.mime.decodeSubject()}',
         );
+      case EmailDownloaded():
+        print('Email downloaded: ${event.email.mime.decodeSubject()}');
       case EmailDeleted():
         print('Email deleted: ${event.emailId}');
       case LabelAdded():

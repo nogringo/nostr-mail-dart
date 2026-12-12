@@ -21,7 +21,12 @@ String blobPinHolder(String pubkey) => 'nostr_mail:$pubkey';
 /// Slow path: download from the Blossom servers of [involvedPubkeys], then
 /// store the bytes in [cache].
 ///
-/// Throws a [NostrMailException] when no server serves the blob.
+/// [maxSize] bounds what the slow path downloads, never what the cache holds.
+/// A [declaredSize] above it is refused without a request, and a download is
+/// abandoned once a server announces or sends more.
+///
+/// Throws a [BlobTooLargeException] past [maxSize], and a
+/// [NostrMailException] when no server serves the blob.
 Future<Uint8List> fetchOrLoadEncryptedBlob({
   required String blossomHash,
   required List<String> involvedPubkeys,
@@ -29,12 +34,22 @@ Future<Uint8List> fetchOrLoadEncryptedBlob({
   required Ndk ndk,
   required String pinFor,
   List<String>? defaultBlossomServers,
+  int? maxSize,
+  int? declaredSize,
 }) async {
   final cached = await cache.get(blossomHash);
   if (cached != null) {
     // Another account may hold the only pin and release it on logout.
     await cache.pin(blossomHash, by: blobPinHolder(pinFor));
     return cached;
+  }
+
+  if (maxSize != null && declaredSize != null && declaredSize > maxSize) {
+    throw BlobTooLargeException(
+      blossomHash,
+      maxSize: maxSize,
+      size: declaredSize,
+    );
   }
 
   final bytes = await _download(
@@ -44,6 +59,7 @@ Future<Uint8List> fetchOrLoadEncryptedBlob({
       pubkeys: involvedPubkeys,
       defaultBlossomServers: defaultBlossomServers,
     ),
+    maxSize: maxSize,
   );
 
   await cache.put(
@@ -58,23 +74,47 @@ Future<Uint8List> fetchOrLoadEncryptedBlob({
 
 /// BUD-01 `GET /<sha256>` on each of [servers] in turn. Bytes that do not
 /// hash to [sha256] are skipped, so a wrong server never reaches the cache.
-Future<Uint8List> _download(String sha256, List<String> servers) async {
+/// A blob past [maxSize] stops the download for good: every server holds the
+/// same bytes.
+Future<Uint8List> _download(
+  String sha256,
+  List<String> servers, {
+  int? maxSize,
+}) async {
   final client = http.Client();
   Object? lastError;
   try {
     for (final server in servers) {
       try {
-        final response = await client.get(blobUrl(server, sha256));
+        final response = await client.send(
+          http.Request('GET', blobUrl(server, sha256)),
+        );
         if (response.statusCode != 200) {
+          await response.stream.listen(null).cancel();
           lastError = '$server answered HTTP ${response.statusCode}';
           continue;
         }
-        final bytes = response.bodyBytes;
+        final announced = response.contentLength;
+        if (maxSize != null && announced != null && announced > maxSize) {
+          await response.stream.listen(null).cancel();
+          throw BlobTooLargeException(
+            sha256,
+            maxSize: maxSize,
+            size: announced,
+          );
+        }
+        final bytes = await _readUpTo(response.stream, maxSize);
+        // What was declared or announced was at most maxSize, so it was wrong.
+        if (bytes == null) {
+          throw BlobTooLargeException(sha256, maxSize: maxSize!);
+        }
         if (await _sha256Hex(bytes) != sha256.toLowerCase()) {
           lastError = '$server served bytes of another hash';
           continue;
         }
         return bytes;
+      } on BlobTooLargeException {
+        rethrow;
       } catch (error) {
         lastError = error;
       }
@@ -85,6 +125,16 @@ Future<Uint8List> _download(String sha256, List<String> servers) async {
   throw NostrMailException(
     'No Blossom server served blob $sha256. Last error: $lastError',
   );
+}
+
+/// The bytes of [stream], or null as soon as they exceed [maxSize].
+Future<Uint8List?> _readUpTo(Stream<List<int>> stream, int? maxSize) async {
+  final builder = BytesBuilder(copy: false);
+  await for (final chunk in stream) {
+    builder.add(chunk);
+    if (maxSize != null && builder.length > maxSize) return null;
+  }
+  return builder.takeBytes();
 }
 
 Future<String> _sha256Hex(List<int> bytes) async {

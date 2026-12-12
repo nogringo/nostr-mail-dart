@@ -152,5 +152,31 @@ void main() {
       expect(email1, isNot(equals(email3)));
       expect(email1.hashCode, equals(email2.hashCode));
     });
+
+    test('an email not downloaded is keyed by its envelope sender', () {
+      final email = Email(
+        id: 'held',
+        senderPubkey: 'bridge',
+        recipientPubkey: 'me',
+        lightMimeText: '',
+        attachmentRefs: const [],
+        createdAt: DateTime.utc(2024),
+        isBridged: true,
+        mailFrom: 'Bounce@List.org',
+        blobSize: 2048,
+        isDownloaded: false,
+      );
+
+      expect(email.senderKey, 'bridge:bounce@list.org');
+      expect(email.sender?.email, 'Bounce@List.org');
+      expect(email.subject, isNull);
+      expect(email.body, isEmpty);
+      expect(email.date, DateTime.utc(2024));
+
+      final copy = Email.fromJson(email.toJson());
+      expect(copy.isDownloaded, isFalse);
+      expect(copy.blobSize, 2048);
+      expect(copy.mailFrom, 'Bounce@List.org');
+    });
   });
 }

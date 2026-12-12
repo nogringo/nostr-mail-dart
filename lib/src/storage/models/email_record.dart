@@ -85,6 +85,15 @@ class EmailRecord {
 
   final bool isBridged;
 
+  /// See [Email.mailFrom].
+  final String? mailFrom;
+
+  /// See [Email.blobSize].
+  final int? blobSize;
+
+  /// See [Email.isDownloaded].
+  final bool isDownloaded;
+
   const EmailRecord({
     required this.id,
     required this.senderPubkey,
@@ -112,6 +121,9 @@ class EmailRecord {
     this.blossomHash,
     this.decryptionKey,
     this.decryptionNonce,
+    this.mailFrom,
+    this.blobSize,
+    this.isDownloaded = true,
   }) : senderKey = senderKey ?? senderPubkey;
 
   /// Sent for a self-copy, inbox otherwise: where an email goes when no label,
@@ -150,6 +162,9 @@ class EmailRecord {
         recipientPubkey: email.recipientPubkey,
       ),
       isBridged: email.isBridged,
+      mailFrom: email.mailFrom,
+      blobSize: email.blobSize,
+      isDownloaded: email.isDownloaded,
     );
   }
 
@@ -165,5 +180,8 @@ class EmailRecord {
     createdAt: DateTime.fromMillisecondsSinceEpoch(createdAt * 1000),
     isPublic: isPublic,
     isBridged: isBridged,
+    mailFrom: mailFrom,
+    blobSize: blobSize,
+    isDownloaded: isDownloaded,
   );
 }

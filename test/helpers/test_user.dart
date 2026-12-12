@@ -6,6 +6,7 @@ import 'package:ndk/ndk.dart';
 import 'package:ndk/shared/nips/nip01/bip340.dart';
 import 'package:ndk/shared/nips/nip01/key_pair.dart';
 import 'package:nostr_mail/src/client.dart';
+import 'package:nostr_mail/src/models/download_limits.dart';
 import 'package:nostr_mail/src/storage/database.dart';
 import 'package:sembast/sembast_memory.dart' hide Filter;
 import 'package:sync_engine_shim_for_ndk/sync_engine_shim_for_ndk.dart';
@@ -22,6 +23,7 @@ class TestUser {
   Map<String, String>? nip05Overrides;
   String? schedulerDvm;
   List<String>? schedulerDvmReadRelays;
+  DownloadLimits downloadLimits;
 
   /// Whether [create] publishes the account's relay lists on the default
   /// relays, as the app does for every account it creates.
@@ -46,6 +48,7 @@ class TestUser {
     this.nip05Overrides,
     this.schedulerDvm,
     this.schedulerDvmReadRelays,
+    this.downloadLimits = DownloadLimits.unlimited,
     this.publishesRelayLists = true,
     KeyPair? keyPair,
   }) : _existingKeyPair = keyPair;
@@ -100,6 +103,7 @@ class TestUser {
       nip05Overrides: nip05Overrides,
       schedulerDvm: schedulerDvm,
       schedulerDvmReadRelays: schedulerDvmReadRelays,
+      downloadLimits: downloadLimits,
     );
 
     return this;

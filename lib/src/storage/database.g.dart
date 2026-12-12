@@ -228,6 +228,40 @@ class Emails extends Table with TableInfo<Emails, EmailRow> {
     $customConstraints: 'NOT NULL DEFAULT \'[]\'',
     defaultValue: const CustomExpression('\'[]\''),
   );
+  static const VerificationMeta _mailFromMeta = const VerificationMeta(
+    'mailFrom',
+  );
+  late final GeneratedColumn<String> mailFrom = GeneratedColumn<String>(
+    'mail_from',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    $customConstraints: '',
+  );
+  static const VerificationMeta _blobSizeMeta = const VerificationMeta(
+    'blobSize',
+  );
+  late final GeneratedColumn<int> blobSize = GeneratedColumn<int>(
+    'blob_size',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    $customConstraints: '',
+  );
+  static const VerificationMeta _downloadedMeta = const VerificationMeta(
+    'downloaded',
+  );
+  late final GeneratedColumn<bool> downloaded = GeneratedColumn<bool>(
+    'downloaded',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    $customConstraints: 'NOT NULL DEFAULT TRUE',
+    defaultValue: const CustomExpression('TRUE'),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -250,6 +284,9 @@ class Emails extends Table with TableInfo<Emails, EmailRow> {
     toAddresses,
     ccAddresses,
     bccAddresses,
+    mailFrom,
+    blobSize,
+    downloaded,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -434,6 +471,24 @@ class Emails extends Table with TableInfo<Emails, EmailRow> {
         ),
       );
     }
+    if (data.containsKey('mail_from')) {
+      context.handle(
+        _mailFromMeta,
+        mailFrom.isAcceptableOrUnknown(data['mail_from']!, _mailFromMeta),
+      );
+    }
+    if (data.containsKey('blob_size')) {
+      context.handle(
+        _blobSizeMeta,
+        blobSize.isAcceptableOrUnknown(data['blob_size']!, _blobSizeMeta),
+      );
+    }
+    if (data.containsKey('downloaded')) {
+      context.handle(
+        _downloadedMeta,
+        downloaded.isAcceptableOrUnknown(data['downloaded']!, _downloadedMeta),
+      );
+    }
     return context;
   }
 
@@ -523,6 +578,18 @@ class Emails extends Table with TableInfo<Emails, EmailRow> {
         DriftSqlType.string,
         data['${effectivePrefix}bcc_addresses'],
       )!,
+      mailFrom: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}mail_from'],
+      ),
+      blobSize: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}blob_size'],
+      ),
+      downloaded: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}downloaded'],
+      )!,
     );
   }
 
@@ -561,6 +628,17 @@ class EmailRow extends DataClass implements Insertable<EmailRow> {
   final String toAddresses;
   final String ccAddresses;
   final String bccAddresses;
+
+  /// The rumor's mail-from tag: the envelope sender of a bridged email.
+  final String? mailFrom;
+
+  /// Bytes of the encrypted Blossom blob, null for an inline email. For one not
+  /// downloaded, what its rumor declares or a server announced, if anything.
+  final int? blobSize;
+
+  /// False while the Blossom body waits for a download: the row then holds only
+  /// what the rumor and seal tell.
+  final bool downloaded;
   const EmailRow({
     required this.id,
     required this.senderPubkey,
@@ -582,6 +660,9 @@ class EmailRow extends DataClass implements Insertable<EmailRow> {
     required this.toAddresses,
     required this.ccAddresses,
     required this.bccAddresses,
+    this.mailFrom,
+    this.blobSize,
+    required this.downloaded,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -614,6 +695,13 @@ class EmailRow extends DataClass implements Insertable<EmailRow> {
     map['to_addresses'] = Variable<String>(toAddresses);
     map['cc_addresses'] = Variable<String>(ccAddresses);
     map['bcc_addresses'] = Variable<String>(bccAddresses);
+    if (!nullToAbsent || mailFrom != null) {
+      map['mail_from'] = Variable<String>(mailFrom);
+    }
+    if (!nullToAbsent || blobSize != null) {
+      map['blob_size'] = Variable<int>(blobSize);
+    }
+    map['downloaded'] = Variable<bool>(downloaded);
     return map;
   }
 
@@ -647,6 +735,13 @@ class EmailRow extends DataClass implements Insertable<EmailRow> {
       toAddresses: Value(toAddresses),
       ccAddresses: Value(ccAddresses),
       bccAddresses: Value(bccAddresses),
+      mailFrom: mailFrom == null && nullToAbsent
+          ? const Value.absent()
+          : Value(mailFrom),
+      blobSize: blobSize == null && nullToAbsent
+          ? const Value.absent()
+          : Value(blobSize),
+      downloaded: Value(downloaded),
     );
   }
 
@@ -676,6 +771,9 @@ class EmailRow extends DataClass implements Insertable<EmailRow> {
       toAddresses: serializer.fromJson<String>(json['to_addresses']),
       ccAddresses: serializer.fromJson<String>(json['cc_addresses']),
       bccAddresses: serializer.fromJson<String>(json['bcc_addresses']),
+      mailFrom: serializer.fromJson<String?>(json['mail_from']),
+      blobSize: serializer.fromJson<int?>(json['blob_size']),
+      downloaded: serializer.fromJson<bool>(json['downloaded']),
     );
   }
   @override
@@ -702,6 +800,9 @@ class EmailRow extends DataClass implements Insertable<EmailRow> {
       'to_addresses': serializer.toJson<String>(toAddresses),
       'cc_addresses': serializer.toJson<String>(ccAddresses),
       'bcc_addresses': serializer.toJson<String>(bccAddresses),
+      'mail_from': serializer.toJson<String?>(mailFrom),
+      'blob_size': serializer.toJson<int?>(blobSize),
+      'downloaded': serializer.toJson<bool>(downloaded),
     };
   }
 
@@ -726,6 +827,9 @@ class EmailRow extends DataClass implements Insertable<EmailRow> {
     String? toAddresses,
     String? ccAddresses,
     String? bccAddresses,
+    Value<String?> mailFrom = const Value.absent(),
+    Value<int?> blobSize = const Value.absent(),
+    bool? downloaded,
   }) => EmailRow(
     id: id ?? this.id,
     senderPubkey: senderPubkey ?? this.senderPubkey,
@@ -751,6 +855,9 @@ class EmailRow extends DataClass implements Insertable<EmailRow> {
     toAddresses: toAddresses ?? this.toAddresses,
     ccAddresses: ccAddresses ?? this.ccAddresses,
     bccAddresses: bccAddresses ?? this.bccAddresses,
+    mailFrom: mailFrom.present ? mailFrom.value : this.mailFrom,
+    blobSize: blobSize.present ? blobSize.value : this.blobSize,
+    downloaded: downloaded ?? this.downloaded,
   );
   EmailRow copyWithCompanion(EmailsCompanion data) {
     return EmailRow(
@@ -794,6 +901,11 @@ class EmailRow extends DataClass implements Insertable<EmailRow> {
       bccAddresses: data.bccAddresses.present
           ? data.bccAddresses.value
           : this.bccAddresses,
+      mailFrom: data.mailFrom.present ? data.mailFrom.value : this.mailFrom,
+      blobSize: data.blobSize.present ? data.blobSize.value : this.blobSize,
+      downloaded: data.downloaded.present
+          ? data.downloaded.value
+          : this.downloaded,
     );
   }
 
@@ -819,13 +931,16 @@ class EmailRow extends DataClass implements Insertable<EmailRow> {
           ..write('preview: $preview, ')
           ..write('toAddresses: $toAddresses, ')
           ..write('ccAddresses: $ccAddresses, ')
-          ..write('bccAddresses: $bccAddresses')
+          ..write('bccAddresses: $bccAddresses, ')
+          ..write('mailFrom: $mailFrom, ')
+          ..write('blobSize: $blobSize, ')
+          ..write('downloaded: $downloaded')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll([
     id,
     senderPubkey,
     senderKey,
@@ -846,7 +961,10 @@ class EmailRow extends DataClass implements Insertable<EmailRow> {
     toAddresses,
     ccAddresses,
     bccAddresses,
-  );
+    mailFrom,
+    blobSize,
+    downloaded,
+  ]);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -870,7 +988,10 @@ class EmailRow extends DataClass implements Insertable<EmailRow> {
           other.preview == this.preview &&
           other.toAddresses == this.toAddresses &&
           other.ccAddresses == this.ccAddresses &&
-          other.bccAddresses == this.bccAddresses);
+          other.bccAddresses == this.bccAddresses &&
+          other.mailFrom == this.mailFrom &&
+          other.blobSize == this.blobSize &&
+          other.downloaded == this.downloaded);
 }
 
 class EmailsCompanion extends UpdateCompanion<EmailRow> {
@@ -894,6 +1015,9 @@ class EmailsCompanion extends UpdateCompanion<EmailRow> {
   final Value<String> toAddresses;
   final Value<String> ccAddresses;
   final Value<String> bccAddresses;
+  final Value<String?> mailFrom;
+  final Value<int?> blobSize;
+  final Value<bool> downloaded;
   final Value<int> rowid;
   const EmailsCompanion({
     this.id = const Value.absent(),
@@ -916,6 +1040,9 @@ class EmailsCompanion extends UpdateCompanion<EmailRow> {
     this.toAddresses = const Value.absent(),
     this.ccAddresses = const Value.absent(),
     this.bccAddresses = const Value.absent(),
+    this.mailFrom = const Value.absent(),
+    this.blobSize = const Value.absent(),
+    this.downloaded = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   EmailsCompanion.insert({
@@ -939,6 +1066,9 @@ class EmailsCompanion extends UpdateCompanion<EmailRow> {
     this.toAddresses = const Value.absent(),
     this.ccAddresses = const Value.absent(),
     this.bccAddresses = const Value.absent(),
+    this.mailFrom = const Value.absent(),
+    this.blobSize = const Value.absent(),
+    this.downloaded = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        senderPubkey = Value(senderPubkey),
@@ -973,6 +1103,9 @@ class EmailsCompanion extends UpdateCompanion<EmailRow> {
     Expression<String>? toAddresses,
     Expression<String>? ccAddresses,
     Expression<String>? bccAddresses,
+    Expression<String>? mailFrom,
+    Expression<int>? blobSize,
+    Expression<bool>? downloaded,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -996,6 +1129,9 @@ class EmailsCompanion extends UpdateCompanion<EmailRow> {
       if (toAddresses != null) 'to_addresses': toAddresses,
       if (ccAddresses != null) 'cc_addresses': ccAddresses,
       if (bccAddresses != null) 'bcc_addresses': bccAddresses,
+      if (mailFrom != null) 'mail_from': mailFrom,
+      if (blobSize != null) 'blob_size': blobSize,
+      if (downloaded != null) 'downloaded': downloaded,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1021,6 +1157,9 @@ class EmailsCompanion extends UpdateCompanion<EmailRow> {
     Value<String>? toAddresses,
     Value<String>? ccAddresses,
     Value<String>? bccAddresses,
+    Value<String?>? mailFrom,
+    Value<int?>? blobSize,
+    Value<bool>? downloaded,
     Value<int>? rowid,
   }) {
     return EmailsCompanion(
@@ -1044,6 +1183,9 @@ class EmailsCompanion extends UpdateCompanion<EmailRow> {
       toAddresses: toAddresses ?? this.toAddresses,
       ccAddresses: ccAddresses ?? this.ccAddresses,
       bccAddresses: bccAddresses ?? this.bccAddresses,
+      mailFrom: mailFrom ?? this.mailFrom,
+      blobSize: blobSize ?? this.blobSize,
+      downloaded: downloaded ?? this.downloaded,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1111,6 +1253,15 @@ class EmailsCompanion extends UpdateCompanion<EmailRow> {
     if (bccAddresses.present) {
       map['bcc_addresses'] = Variable<String>(bccAddresses.value);
     }
+    if (mailFrom.present) {
+      map['mail_from'] = Variable<String>(mailFrom.value);
+    }
+    if (blobSize.present) {
+      map['blob_size'] = Variable<int>(blobSize.value);
+    }
+    if (downloaded.present) {
+      map['downloaded'] = Variable<bool>(downloaded.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -1140,6 +1291,9 @@ class EmailsCompanion extends UpdateCompanion<EmailRow> {
           ..write('toAddresses: $toAddresses, ')
           ..write('ccAddresses: $ccAddresses, ')
           ..write('bccAddresses: $bccAddresses, ')
+          ..write('mailFrom: $mailFrom, ')
+          ..write('blobSize: $blobSize, ')
+          ..write('downloaded: $downloaded, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -6335,6 +6489,9 @@ class EmailState extends DataClass {
   final String toAddresses;
   final String ccAddresses;
   final String bccAddresses;
+  final String? mailFrom;
+  final int? blobSize;
+  final bool downloaded;
   final String folder;
   final bool isRead;
   final bool isStarred;
@@ -6359,6 +6516,9 @@ class EmailState extends DataClass {
     required this.toAddresses,
     required this.ccAddresses,
     required this.bccAddresses,
+    this.mailFrom,
+    this.blobSize,
+    required this.downloaded,
     required this.folder,
     required this.isRead,
     required this.isStarred,
@@ -6389,6 +6549,9 @@ class EmailState extends DataClass {
       toAddresses: serializer.fromJson<String>(json['to_addresses']),
       ccAddresses: serializer.fromJson<String>(json['cc_addresses']),
       bccAddresses: serializer.fromJson<String>(json['bcc_addresses']),
+      mailFrom: serializer.fromJson<String?>(json['mail_from']),
+      blobSize: serializer.fromJson<int?>(json['blob_size']),
+      downloaded: serializer.fromJson<bool>(json['downloaded']),
       folder: serializer.fromJson<String>(json['folder']),
       isRead: serializer.fromJson<bool>(json['is_read']),
       isStarred: serializer.fromJson<bool>(json['is_starred']),
@@ -6418,6 +6581,9 @@ class EmailState extends DataClass {
       'to_addresses': serializer.toJson<String>(toAddresses),
       'cc_addresses': serializer.toJson<String>(ccAddresses),
       'bcc_addresses': serializer.toJson<String>(bccAddresses),
+      'mail_from': serializer.toJson<String?>(mailFrom),
+      'blob_size': serializer.toJson<int?>(blobSize),
+      'downloaded': serializer.toJson<bool>(downloaded),
       'folder': serializer.toJson<String>(folder),
       'is_read': serializer.toJson<bool>(isRead),
       'is_starred': serializer.toJson<bool>(isStarred),
@@ -6445,6 +6611,9 @@ class EmailState extends DataClass {
     String? toAddresses,
     String? ccAddresses,
     String? bccAddresses,
+    Value<String?> mailFrom = const Value.absent(),
+    Value<int?> blobSize = const Value.absent(),
+    bool? downloaded,
     String? folder,
     bool? isRead,
     bool? isStarred,
@@ -6473,6 +6642,9 @@ class EmailState extends DataClass {
     toAddresses: toAddresses ?? this.toAddresses,
     ccAddresses: ccAddresses ?? this.ccAddresses,
     bccAddresses: bccAddresses ?? this.bccAddresses,
+    mailFrom: mailFrom.present ? mailFrom.value : this.mailFrom,
+    blobSize: blobSize.present ? blobSize.value : this.blobSize,
+    downloaded: downloaded ?? this.downloaded,
     folder: folder ?? this.folder,
     isRead: isRead ?? this.isRead,
     isStarred: isStarred ?? this.isStarred,
@@ -6500,6 +6672,9 @@ class EmailState extends DataClass {
           ..write('toAddresses: $toAddresses, ')
           ..write('ccAddresses: $ccAddresses, ')
           ..write('bccAddresses: $bccAddresses, ')
+          ..write('mailFrom: $mailFrom, ')
+          ..write('blobSize: $blobSize, ')
+          ..write('downloaded: $downloaded, ')
           ..write('folder: $folder, ')
           ..write('isRead: $isRead, ')
           ..write('isStarred: $isStarred')
@@ -6529,6 +6704,9 @@ class EmailState extends DataClass {
     toAddresses,
     ccAddresses,
     bccAddresses,
+    mailFrom,
+    blobSize,
+    downloaded,
     folder,
     isRead,
     isStarred,
@@ -6557,6 +6735,9 @@ class EmailState extends DataClass {
           other.toAddresses == this.toAddresses &&
           other.ccAddresses == this.ccAddresses &&
           other.bccAddresses == this.bccAddresses &&
+          other.mailFrom == this.mailFrom &&
+          other.blobSize == this.blobSize &&
+          other.downloaded == this.downloaded &&
           other.folder == this.folder &&
           other.isRead == this.isRead &&
           other.isStarred == this.isStarred);
@@ -6590,6 +6771,9 @@ class EmailStates extends ViewInfo<EmailStates, EmailState>
     toAddresses,
     ccAddresses,
     bccAddresses,
+    mailFrom,
+    blobSize,
+    downloaded,
     folder,
     isRead,
     isStarred,
@@ -6688,6 +6872,18 @@ class EmailStates extends ViewInfo<EmailStates, EmailState>
       bccAddresses: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}bcc_addresses'],
+      )!,
+      mailFrom: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}mail_from'],
+      ),
+      blobSize: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}blob_size'],
+      ),
+      downloaded: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}downloaded'],
       )!,
       folder: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
@@ -6829,6 +7025,27 @@ class EmailStates extends ViewInfo<EmailStates, EmailState>
     aliasedName,
     false,
     type: DriftSqlType.string,
+  );
+  late final GeneratedColumn<String> mailFrom = GeneratedColumn<String>(
+    'mail_from',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+  );
+  late final GeneratedColumn<int> blobSize = GeneratedColumn<int>(
+    'blob_size',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+  );
+  late final GeneratedColumn<bool> downloaded = GeneratedColumn<bool>(
+    'downloaded',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("downloaded" IN (0, 1))',
+    ),
   );
   late final GeneratedColumn<String> folder = GeneratedColumn<String>(
     'folder',
@@ -7321,6 +7538,9 @@ typedef $EmailsCreateCompanionBuilder =
       Value<String> toAddresses,
       Value<String> ccAddresses,
       Value<String> bccAddresses,
+      Value<String?> mailFrom,
+      Value<int?> blobSize,
+      Value<bool> downloaded,
       Value<int> rowid,
     });
 typedef $EmailsUpdateCompanionBuilder =
@@ -7345,6 +7565,9 @@ typedef $EmailsUpdateCompanionBuilder =
       Value<String> toAddresses,
       Value<String> ccAddresses,
       Value<String> bccAddresses,
+      Value<String?> mailFrom,
+      Value<int?> blobSize,
+      Value<bool> downloaded,
       Value<int> rowid,
     });
 
@@ -7496,6 +7719,21 @@ class $EmailsFilterComposer extends Composer<_$NostrMailDatabase, Emails> {
 
   ColumnFilters<String> get bccAddresses => $composableBuilder(
     column: $table.bccAddresses,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get mailFrom => $composableBuilder(
+    column: $table.mailFrom,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get blobSize => $composableBuilder(
+    column: $table.blobSize,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get downloaded => $composableBuilder(
+    column: $table.downloaded,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -7657,6 +7895,21 @@ class $EmailsOrderingComposer extends Composer<_$NostrMailDatabase, Emails> {
     column: $table.bccAddresses,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get mailFrom => $composableBuilder(
+    column: $table.mailFrom,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get blobSize => $composableBuilder(
+    column: $table.blobSize,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get downloaded => $composableBuilder(
+    column: $table.downloaded,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $EmailsAnnotationComposer extends Composer<_$NostrMailDatabase, Emails> {
@@ -7744,6 +7997,17 @@ class $EmailsAnnotationComposer extends Composer<_$NostrMailDatabase, Emails> {
 
   GeneratedColumn<String> get bccAddresses => $composableBuilder(
     column: $table.bccAddresses,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get mailFrom =>
+      $composableBuilder(column: $table.mailFrom, builder: (column) => column);
+
+  GeneratedColumn<int> get blobSize =>
+      $composableBuilder(column: $table.blobSize, builder: (column) => column);
+
+  GeneratedColumn<bool> get downloaded => $composableBuilder(
+    column: $table.downloaded,
     builder: (column) => column,
   );
 
@@ -7846,6 +8110,9 @@ class $EmailsTableManager
                 Value<String> toAddresses = const Value.absent(),
                 Value<String> ccAddresses = const Value.absent(),
                 Value<String> bccAddresses = const Value.absent(),
+                Value<String?> mailFrom = const Value.absent(),
+                Value<int?> blobSize = const Value.absent(),
+                Value<bool> downloaded = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => EmailsCompanion(
                 id: id,
@@ -7868,6 +8135,9 @@ class $EmailsTableManager
                 toAddresses: toAddresses,
                 ccAddresses: ccAddresses,
                 bccAddresses: bccAddresses,
+                mailFrom: mailFrom,
+                blobSize: blobSize,
+                downloaded: downloaded,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -7892,6 +8162,9 @@ class $EmailsTableManager
                 Value<String> toAddresses = const Value.absent(),
                 Value<String> ccAddresses = const Value.absent(),
                 Value<String> bccAddresses = const Value.absent(),
+                Value<String?> mailFrom = const Value.absent(),
+                Value<int?> blobSize = const Value.absent(),
+                Value<bool> downloaded = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => EmailsCompanion.insert(
                 id: id,
@@ -7914,6 +8187,9 @@ class $EmailsTableManager
                 toAddresses: toAddresses,
                 ccAddresses: ccAddresses,
                 bccAddresses: bccAddresses,
+                mailFrom: mailFrom,
+                blobSize: blobSize,
+                downloaded: downloaded,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

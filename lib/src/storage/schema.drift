@@ -21,7 +21,15 @@ CREATE TABLE emails (
   -- reading light_mime_text.
   to_addresses TEXT NOT NULL DEFAULT '[]',
   cc_addresses TEXT NOT NULL DEFAULT '[]',
-  bcc_addresses TEXT NOT NULL DEFAULT '[]'
+  bcc_addresses TEXT NOT NULL DEFAULT '[]',
+  -- The rumor's mail-from tag: the envelope sender of a bridged email.
+  mail_from TEXT,
+  -- Bytes of the encrypted Blossom blob, null for an inline email. For one not
+  -- downloaded, what its rumor declares or a server announced, if anything.
+  blob_size INTEGER,
+  -- False while the Blossom body waits for a download: the row then holds only
+  -- what the rumor and seal tell.
+  downloaded BOOLEAN NOT NULL DEFAULT TRUE
 ) AS EmailRow;
 CREATE INDEX emails_recipient_date ON emails (recipient_pubkey, date);
 CREATE INDEX emails_recipient_sender_key ON emails (recipient_pubkey, sender_key);

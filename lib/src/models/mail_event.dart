@@ -8,7 +8,8 @@ sealed class MailEvent {
   MailEvent({DateTime? timestamp}) : timestamp = timestamp ?? DateTime.now();
 }
 
-/// A new email was received
+/// A new email was received. Its body may still wait for a download, see
+/// [Email.isDownloaded] and [EmailDownloaded].
 class EmailReceived extends MailEvent {
   final Email email;
 
@@ -17,6 +18,17 @@ class EmailReceived extends MailEvent {
   @override
   String toString() =>
       'EmailReceived(id: ${email.id}, from: ${email.mime.fromEmail})';
+}
+
+/// The body of an email received without it was downloaded. [email] replaces
+/// the one [EmailReceived] carried.
+class EmailDownloaded extends MailEvent {
+  final Email email;
+
+  EmailDownloaded({required this.email, super.timestamp});
+
+  @override
+  String toString() => 'EmailDownloaded(id: ${email.id})';
 }
 
 /// A label was added to an email

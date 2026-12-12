@@ -25,6 +25,7 @@ import '../utils/blob_fetcher.dart';
 import '../utils/encrypt_blob.dart';
 import '../utils/gift_wrap.dart';
 import '../utils/mime_message_cleaner.dart';
+import '../utils/summary_tags.dart';
 import 'settings_manager.dart';
 import 'email_delivery.dart';
 
@@ -244,12 +245,15 @@ class EmailSender {
     final inline = utf8.encode(rawContent).length < maxInlineSize;
     final blobTags = inline
         ? const <List<String>>[]
-        : await _uploadBlob(
-            rawContent,
-            _blossomServers({senderPubkey}),
-            senderPubkey,
-            pinBy: blobPinHolder(senderPubkey),
-          );
+        : [
+            ...await _uploadBlob(
+              rawContent,
+              _blossomServers({senderPubkey}),
+              senderPubkey,
+              pinBy: blobPinHolder(senderPubkey),
+            ),
+            ...summaryTags(message),
+          ];
 
     return Nip01Event(
       pubKey: senderPubkey,
@@ -410,20 +414,24 @@ class EmailSender {
         ...recipientPubkeys,
         if (keepCopy) senderPubkey,
       });
-      senderBlobTags = await _uploadBlob(
-        rawContent,
-        servers,
-        senderPubkey,
-        pinBy: blobPinHolder(senderPubkey),
-      );
+      // Bcc is no summary tag, so both copies share them.
+      final summary = summaryTags(message);
+      senderBlobTags = [
+        ...await _uploadBlob(
+          rawContent,
+          servers,
+          senderPubkey,
+          pinBy: blobPinHolder(senderPubkey),
+        ),
+        ...summary,
+      ];
       if (recipientContent == rawContent) {
         recipientBlobTags = senderBlobTags;
       } else if (!recipientInline) {
-        recipientBlobTags = await _uploadBlob(
-          recipientContent,
-          servers,
-          senderPubkey,
-        );
+        recipientBlobTags = [
+          ...await _uploadBlob(recipientContent, servers, senderPubkey),
+          ...summary,
+        ];
       }
     }
     final senderTags = [...baseTags, ...senderBlobTags];

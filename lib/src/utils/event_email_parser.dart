@@ -9,6 +9,7 @@ import '../models/email.dart';
 import 'attachment_extractor.dart';
 import 'blob_fetcher.dart';
 import 'decrypt_blob.dart';
+import 'summary_tags.dart';
 
 /// Parse a NIP-01 event (kind 1301) into a local [Email] object.
 ///
@@ -33,15 +34,19 @@ import 'decrypt_blob.dart';
 ///   signed public email
 /// - [ndk]: NDK instance for Blossom operations
 /// - [recipientPubkey]: The recipient's pubkey (for local storage metadata)
+/// - [maxBlobSize]: Bytes a Blossom body may weigh, null for no limit. Only
+///   what is downloaded counts: a blob already cached is always used
 ///
 /// ## Returns
 /// A fully parsed [Email] object ready for local storage and display.
 ///
 /// ## Throws
 /// [EmailParseException] if:
-/// - Blossom download fails
 /// - Decryption fails
 /// - MIME parsing fails
+///
+/// [BlobTooLargeException] past [maxBlobSize], and [NostrMailException] when
+/// no Blossom server serves the body.
 Future<Email> parseEmailEvent({
   required Nip01Event event,
   required String senderPubkey,
@@ -50,21 +55,73 @@ Future<Email> parseEmailEvent({
   required BlossomCache blossomCache,
   bool isPublic = false,
   List<String>? defaultBlossomServers,
-}) async {
-  // Extract Blossom tags (NIP-17 style)
-  final blossomHash = event.getFirstTag('x');
-  final decryptionKey = event.getFirstTag('decryption-key');
-  final decryptionNonce = event.getFirstTag('decryption-nonce');
-
-  // Parse MIME (inline or from Blossom)
-  final mimeString = await _parseMime(
-    ndk: ndk,
-    rawContent: event.content,
-    blossomHash: blossomHash,
-    decryptionKey: decryptionKey,
-    decryptionNonce: decryptionNonce,
+  int? maxBlobSize,
+}) => completeEmail(
+  emailEnvelope(
+    event: event,
+    senderPubkey: senderPubkey,
     recipientPubkey: recipientPubkey,
-    involvedPubkeys: [senderPubkey, recipientPubkey],
+    isPublic: isPublic,
+  ),
+  inlineContent: event.content,
+  ndk: ndk,
+  blossomCache: blossomCache,
+  defaultBlossomServers: defaultBlossomServers,
+  maxBlobSize: maxBlobSize,
+);
+
+/// What [event] tells of its email without downloading anything: who sent it,
+/// when, and for a Blossom email the blob holding its body, with the headers
+/// its `subject`, `from`, `to` and `date` tags give. The body itself is empty,
+/// see [Email.isDownloaded].
+Email emailEnvelope({
+  required Nip01Event event,
+  required String senderPubkey,
+  required String recipientPubkey,
+  bool isPublic = false,
+}) {
+  final mailFrom = event.getFirstTag('mail-from');
+  final blossomHash = event.getFirstTag('x');
+  final createdAt = DateTime.fromMillisecondsSinceEpoch(event.createdAt * 1000);
+  return Email(
+    id: event.id,
+    senderPubkey: senderPubkey,
+    recipientPubkey: recipientPubkey,
+    lightMimeText: blossomHash == null ? '' : summaryHeaders(event, createdAt),
+    attachmentRefs: const [],
+    blossomHash: blossomHash,
+    decryptionKey: event.getFirstTag('decryption-key'),
+    decryptionNonce: event.getFirstTag('decryption-nonce'),
+    blobSize: int.tryParse(event.getFirstTag('size') ?? ''),
+    createdAt: createdAt,
+    isPublic: isPublic,
+    // Per nostr-mail-core spec: bridged when the rumor carries mail-from.
+    isBridged: mailFrom != null,
+    mailFrom: mailFrom,
+    isDownloaded: false,
+  );
+}
+
+/// [envelope] with its body: [inlineContent] when the rumor carries one, else
+/// its Blossom blob, downloaded only up to [maxBlobSize] bytes.
+Future<Email> completeEmail(
+  Email envelope, {
+  String inlineContent = '',
+  required Ndk ndk,
+  required BlossomCache blossomCache,
+  List<String>? defaultBlossomServers,
+  int? maxBlobSize,
+}) async {
+  final (:mimeString, :blobSize) = await _parseMime(
+    ndk: ndk,
+    rawContent: inlineContent,
+    blossomHash: envelope.blossomHash,
+    decryptionKey: envelope.decryptionKey,
+    decryptionNonce: envelope.decryptionNonce,
+    declaredSize: envelope.blobSize,
+    maxSize: maxBlobSize,
+    recipientPubkey: envelope.recipientPubkey,
+    involvedPubkeys: [envelope.senderPubkey, envelope.recipientPubkey],
     defaultBlossomServers: defaultBlossomServers,
     blossomCache: blossomCache,
   );
@@ -78,26 +135,28 @@ Future<Email> parseEmailEvent({
   );
 
   return Email(
-    id: event.id,
-    senderPubkey: senderPubkey,
-    recipientPubkey: recipientPubkey,
+    id: envelope.id,
+    senderPubkey: envelope.senderPubkey,
+    recipientPubkey: envelope.recipientPubkey,
     lightMimeText: extracted.lightMimeText,
     attachmentRefs: extracted.refs,
-    blossomHash: blossomHash,
-    decryptionKey: decryptionKey,
-    decryptionNonce: decryptionNonce,
-    createdAt: DateTime.fromMillisecondsSinceEpoch(event.createdAt * 1000),
-    isPublic: isPublic,
-    // Per nostr-mail-core spec: bridged when the rumor carries mail-from.
-    isBridged: event.getFirstTag('mail-from') != null,
+    blossomHash: envelope.blossomHash,
+    decryptionKey: envelope.decryptionKey,
+    decryptionNonce: envelope.decryptionNonce,
+    blobSize: blobSize,
+    createdAt: envelope.createdAt,
+    isPublic: envelope.isPublic,
+    isBridged: envelope.isBridged,
+    mailFrom: envelope.mailFrom,
     mimeMessage: mimeMessage,
   );
 }
 
-/// Internal: Parse MIME from inline content or Blossom.
+/// Internal: Parse MIME from inline content or Blossom, with the size of the
+/// blob it came from.
 ///
 /// Returns the unfolded MIME string.
-Future<String> _parseMime({
+Future<({String mimeString, int? blobSize})> _parseMime({
   required Ndk ndk,
   required String rawContent,
   required String recipientPubkey,
@@ -106,6 +165,8 @@ Future<String> _parseMime({
   String? blossomHash,
   String? decryptionKey,
   String? decryptionNonce,
+  int? declaredSize,
+  int? maxSize,
   List<String>? defaultBlossomServers,
 }) async {
   if (rawContent.isEmpty && blossomHash != null) {
@@ -122,22 +183,27 @@ Future<String> _parseMime({
       cache: blossomCache,
       ndk: ndk,
       pinFor: recipientPubkey,
+      maxSize: maxSize,
+      declaredSize: declaredSize,
     );
 
     // A blob that does not decrypt or is not text is malformed for good,
     // unlike the download above, which is worth another try.
     try {
-      return utf8.decode(
-        await decryptBlob(
-          encryptedBytes: encryptedBytes,
-          key: decryptionKey,
-          nonce: decryptionNonce,
+      return (
+        mimeString: utf8.decode(
+          await decryptBlob(
+            encryptedBytes: encryptedBytes,
+            key: decryptionKey,
+            nonce: decryptionNonce,
+          ),
         ),
+        blobSize: encryptedBytes.length,
       );
     } catch (error) {
       throw EmailParseException('Blossom blob $blossomHash: $error');
     }
   }
 
-  return rawContent;
+  return (mimeString: rawContent, blobSize: null);
 }

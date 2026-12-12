@@ -237,6 +237,8 @@ class BackupManager {
       maxProcessingConcurrency,
       (i) async {
         final row = rows[i];
+        // Its body was held back, and an export is no reason to download it.
+        if (!row.downloaded) return;
         try {
           final mime = await emailMimeText(
             id: row.id,

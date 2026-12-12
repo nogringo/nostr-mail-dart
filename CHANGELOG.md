@@ -1,25 +1,33 @@
 ## 10.0.0
 
-Resolves NIP-05 addresses with `dostr_nip05` instead of `ndk.nip05`, no longer goes through ndk's gift wrap and Blossom helpers, and takes the sender of an email from its seal.
+Resolves NIP-05 addresses with `dostr_nip05` instead of `ndk.nip05`, no longer goes through ndk's gift wrap and Blossom helpers, takes the sender of an email from its seal, and can hold back the Blossom body of a received email past a size limit set per sender verdict.
 
 ### Upgrading
 
 - Add `dostr_nip05: ^0.1.0` and pass a `Nip05Resolver` to `resolveRecipient` in place of `ndk`. Give the same one to `create` so the client looks bridges up through the same cache.
 - Pass `senderPubkey` to `parseEmailEvent`: the seal's pubkey for a gift-wrapped rumor, the event's own for a signed public email.
-- Nothing to migrate locally. The schema moves to 11 and the emails are rebuilt from the NDK cache on first open, without network or signer, each with the sender its seal proves.
+- Nothing to migrate locally. The schema moves to 12 and the emails are rebuilt from the NDK cache on first open, without network or signer, each with the sender its seal proves.
 
 ### Breaking
 
 - **`resolveRecipient` takes a `nip05Resolver` instead of `ndk`.** It is a `Nip05Resolver` of `dostr_nip05`, no longer a function returning ndk's `Nip05ResolveResult`.
 - **`parseEmailEvent` takes the author as `senderPubkey`.** It took the pubkey of the event it parses, which for a gift-wrapped rumor proves nothing.
+- **`MailEvent` gains `EmailDownloaded`.** A `switch` over a `MailEvent` with no default case has to handle it.
 
 ### Added
 
 - **`create` takes a `nip05Resolver`**, which looks up the `_smtp@<domain>` bridge of a send to an SMTP recipient. Without one, the client makes its own and closes it in `dispose`.
+- **`create` takes `downloadLimits`, and `setDownloadLimits` changes them.** A `DownloadLimits` gives, for each verdict on the sender (`allowed`, `unknown`, `blocked`), the bytes a Blossom body may weigh for the sync to download it on its own. Null, the default, downloads everything as before. An email past its limit is stored without its body and routed like any other, with `isDownloaded` false on `Email` and `EmailSummary`, and `blobSize` its size when known: the rumor's `size` tag, or the `Content-Length` a server announced. Higher limits download the bodies they now let through, and so does a new verdict on their sender, set here or on another device.
+- **`downloadEmail(id)` downloads a held-back body whatever its size.** `watch()` then emits `EmailDownloaded` with the complete email, which `onDownloaded` gives alone.
+- **A download under a limit never fetches more than the limit.** A declared size past it costs no request, a server announcing more is not read, and one sending more is cut off, so a sender lying about the size gains nothing. `parseEmailEvent` takes the limit as `maxBlobSize` and throws `BlobTooLargeException` past it.
+- **A held-back email lists with the `subject`, `from`, `to` and `date` tags of its rumor**, which [Large MIME Support](https://github.com/nogringo/protocols/blob/main/nostr-mail-large-mime-support.md) lets a sender repeat, as an inbound bridge does. Its `mime` holds them as headers until the body replaces them.
+- **An email sent through Blossom carries these tags.** `to` lists the To addresses only, never a Bcc one, and is left out past 1,000 characters; `subject` is cut at 300, so the rumor always fits NIP-44.
+- **`Email.mailFrom` is the rumor's `mail-from` tag**, the envelope sender of a bridged email. A held-back bridged email whose rumor has no `from` tag is keyed by it in `senderKey`, and has it as `sender`, until its body gives the From address.
 
 ### Changed
 
 - **NIP-05 lookups no longer go through `ndk.nip05`.** A domain that redirects, which NIP-05 forbids, or whose `nostr.json` gives anything but a hex pubkey is now a failed lookup: a send to an SMTP recipient behind such a bridge throws `BridgeResolutionException`, and `resolveRecipient` throws for such an address. What a resolver found is kept in its own cache, in memory unless it is built on a `Nip05Cache`, no longer in the NDK cache.
+- **A backup and an mbox export leave out the bodies held back** instead of downloading them. A backup still holds their gift wraps, so a restore stores them held back again, and an export counts them in `missingEmails`.
 - **Gift wraps no longer go through `ndk.giftWrap`.** It wrote the decrypted seal and rumor of every wrap it opened to the NDK cache, next to the copy the mail store already keeps, and sealed with whichever account was logged in when the call landed. The SDK now seals with the signer of the email's author, opens a wrap with the signer of the account it is addressed to, and writes nothing it decrypts to the NDK cache. A seal whose signature does not hold is given up on at once, instead of after `maxSignerAttempts` with a remote signer.
 
 ### Fixed

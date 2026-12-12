@@ -6,7 +6,8 @@ class MailBackup {
   final Uint8List bytes;
 
   /// Blobs of the account's emails and drafts left out of [bytes]: neither
-  /// cached nor downloadable.
+  /// cached nor downloadable. The blob of an email not downloaded is left out
+  /// without counting here.
   final int missingBlobs;
 
   MailBackup({required this.bytes, required this.missingBlobs});
@@ -17,7 +18,7 @@ class MailExport {
   final Uint8List bytes;
 
   /// Emails left out of [bytes]: their MIME text is neither local nor
-  /// downloadable.
+  /// downloadable, or was never downloaded.
   final int missingEmails;
 
   MailExport({required this.bytes, required this.missingEmails});

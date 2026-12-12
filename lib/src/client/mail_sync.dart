@@ -8,6 +8,8 @@ import 'package:sync_engine_shim_for_ndk/sync_engine_shim_for_ndk.dart';
 
 import '../constants.dart';
 import '../exceptions.dart';
+import '../models/download_limits.dart';
+import '../models/email.dart';
 import '../models/gift_wrap_state.dart';
 import '../models/mail_event.dart';
 import '../models/sender_verdict.dart';
@@ -51,6 +53,7 @@ class MailSync {
   final RelayResolver _relays;
   final List<String> _defaultBlossomServers;
   final BlossomCache _blossomCache;
+  DownloadLimits _limits;
 
   /// One handle per scope of [_ensureHandles], held until the account changes
   /// or the client is disposed.
@@ -86,8 +89,10 @@ class MailSync {
     this._relays, {
     required this._blossomCache,
     List<String>? defaultBlossomServers,
+    DownloadLimits downloadLimits = DownloadLimits.unlimited,
   }) : _defaultBlossomServers =
-           defaultBlossomServers ?? recommendedBlossomServers;
+           defaultBlossomServers ?? recommendedBlossomServers,
+       _limits = downloadLimits;
 
   String? get _pubkey => _ndk.accounts.getPublicKey();
 
@@ -511,14 +516,14 @@ class MailSync {
       // primary "to" recipient instead of us.
       // Only the seal's signature proves who wrote it: the rumor's pubkey
       // proves nothing and may be random.
-      final email = await parseEmailEvent(
-        event: rumor,
-        senderPubkey: seal.pubKey,
-        ndk: _ndk,
-        recipientPubkey: myPubkey,
-        isPublic: isPublicRef,
-        defaultBlossomServers: _defaultBlossomServers,
-        blossomCache: _blossomCache,
+      final email = await _receive(
+        emailEnvelope(
+          event: rumor,
+          senderPubkey: seal.pubKey,
+          recipientPubkey: myPubkey,
+          isPublic: isPublicRef,
+        ),
+        inlineContent: rumor.content,
       );
 
       await _emails.save(EmailRecord.fromEmail(email));
@@ -541,6 +546,121 @@ class MailSync {
     }
   }
 
+  /// [envelope] with its body, or still without it when its blob is larger
+  /// than the limit of its sender lets the sync download.
+  Future<Email> _receive(
+    Email envelope, {
+    required String inlineContent,
+  }) async {
+    try {
+      return await completeEmail(
+        envelope,
+        inlineContent: inlineContent,
+        ndk: _ndk,
+        blossomCache: _blossomCache,
+        defaultBlossomServers: _defaultBlossomServers,
+        maxBlobSize: await _downloadLimitOf(envelope),
+      );
+    } on BlobTooLargeException catch (error) {
+      return _heldBack(envelope, error);
+    }
+  }
+
+  /// The bytes the blob of [email] may weigh for the sync to download it.
+  Future<int?> _downloadLimitOf(Email email) async {
+    if (email.blossomHash == null) return null;
+    if (email.senderPubkey == email.recipientPubkey) return _limits.allowed;
+    return _limits.of(
+      await _senders.verdictOf(
+        email.senderKey,
+        recipientPubkey: email.recipientPubkey,
+      ),
+    );
+  }
+
+  // ── Held-back bodies ────────────────────────────────────────────────────
+
+  DownloadLimits get downloadLimits => _limits;
+
+  /// Applies [limits] from now on, and downloads the bodies held back that
+  /// they let through.
+  Future<void> setDownloadLimits(DownloadLimits limits) {
+    _limits = limits;
+    return downloadHeldBack();
+  }
+
+  /// Downloads the bodies held back that the limits let through, only those
+  /// of [senderKeys] when given. A failed download leaves its email held back
+  /// until the next new verdict, new limits or [download].
+  Future<void> downloadHeldBack({Iterable<String>? senderKeys}) async {
+    final pubkey = _pubkey;
+    if (pubkey == null) return;
+    final held = await _emails.pendingDownloads(
+      recipientPubkey: pubkey,
+      senderKeys: senderKeys,
+    );
+    await forEachThrottled(held, maxProcessingConcurrency, (record) async {
+      final envelope = record.toEmail();
+      final limit = await _downloadLimitOf(envelope);
+      final size = envelope.blobSize;
+      if (limit != null && size != null && size > limit) return;
+      try {
+        await (_downloads[envelope.id] ??= _complete(envelope, maxSize: limit)
+            .whenComplete(() {
+              _downloads.remove(envelope.id);
+            }));
+      } catch (_) {}
+    });
+  }
+
+  /// Downloads the body of email [id] whatever its size, at the user's
+  /// request, and returns the email with it.
+  Future<Email> download(String id) async {
+    _assertPubkey();
+    final pubkey = _pubkey!;
+    // An attempt under a limit may already be on its way.
+    await _downloads[id]?.catchError((_) => null);
+    final record = await _emails.getById(id, recipientPubkey: pubkey);
+    if (record == null) throw NostrMailException('No email $id');
+    final email = record.toEmail();
+    if (email.isDownloaded) return email;
+    final downloaded = await _complete(email);
+    if (downloaded == null) throw NostrMailException('No email $id');
+    return downloaded;
+  }
+
+  /// Downloads under a limit, one per email at a time.
+  final Map<String, Future<Email?>> _downloads = {};
+
+  /// [envelope] with its body, stored in its place. Null when the body is
+  /// past [maxSize], what it taught of the size then recorded, or when the
+  /// email was deleted meanwhile.
+  Future<Email?> _complete(Email envelope, {int? maxSize}) async {
+    final Email email;
+    try {
+      email = await completeEmail(
+        envelope,
+        ndk: _ndk,
+        blossomCache: _blossomCache,
+        defaultBlossomServers: _defaultBlossomServers,
+        maxBlobSize: maxSize,
+      );
+    } on BlobTooLargeException catch (error) {
+      if (error.size != envelope.blobSize &&
+          await _stillStored(envelope.id, envelope.recipientPubkey)) {
+        await _emails.save(EmailRecord.fromEmail(_heldBack(envelope, error)));
+      }
+      return null;
+    }
+    if (!await _stillStored(email.id, email.recipientPubkey)) return null;
+    await _emails.save(EmailRecord.fromEmail(email));
+    _bus.emit(EmailDownloaded(email: email));
+    return email;
+  }
+
+  Future<bool> _stillStored(String id, String recipientPubkey) async =>
+      await _emails.folderOf(id, recipientPubkey: recipientPubkey) != null;
+
   Future<void> onPublicEmail(Nip01Event event) async {
     if (event.sig == null || event.sig!.isEmpty) return;
     if (event.kind != emailKind) return;
@@ -561,14 +681,14 @@ class MailSync {
     }
 
     try {
-      final email = await parseEmailEvent(
-        event: event,
-        senderPubkey: event.pubKey,
-        ndk: _ndk,
-        recipientPubkey: recipientPubkey,
-        isPublic: true,
-        defaultBlossomServers: _defaultBlossomServers,
-        blossomCache: _blossomCache,
+      final email = await _receive(
+        emailEnvelope(
+          event: event,
+          senderPubkey: event.pubKey,
+          recipientPubkey: recipientPubkey,
+          isPublic: true,
+        ),
+        inlineContent: event.content,
       );
 
       await _emails.save(EmailRecord.fromEmail(email));
@@ -850,6 +970,9 @@ class MailSync {
           attempts >= maxSignerAttempts);
 
   void _emitVerdicts(Map<String, SenderVerdict?> changes, int createdAt) {
+    if (changes.isNotEmpty) {
+      downloadHeldBack(senderKeys: changes.keys).ignore();
+    }
     final timestamp = DateTime.fromMillisecondsSinceEpoch(createdAt * 1000);
     changes.forEach(
       (senderKey, verdict) => _bus.emit(
@@ -984,3 +1107,21 @@ class MailSync {
         : GiftWrapFailure.signer;
   }
 }
+
+/// [envelope] still without its body, with what [error] taught of its size.
+Email _heldBack(Email envelope, BlobTooLargeException error) => Email(
+  id: envelope.id,
+  senderPubkey: envelope.senderPubkey,
+  recipientPubkey: envelope.recipientPubkey,
+  lightMimeText: envelope.lightMimeText,
+  attachmentRefs: envelope.attachmentRefs,
+  blossomHash: envelope.blossomHash,
+  decryptionKey: envelope.decryptionKey,
+  decryptionNonce: envelope.decryptionNonce,
+  createdAt: envelope.createdAt,
+  isPublic: envelope.isPublic,
+  isBridged: envelope.isBridged,
+  mailFrom: envelope.mailFrom,
+  blobSize: error.size,
+  isDownloaded: false,
+);

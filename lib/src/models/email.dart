@@ -47,6 +47,19 @@ class Email {
   /// when relaying an inbound SMTP email to a nostr user).
   final bool isBridged;
 
+  /// The rumor's `mail-from` tag: the envelope sender of a bridged email.
+  final String? mailFrom;
+
+  /// Bytes of the encrypted Blossom blob, null for an inline email. For one
+  /// not downloaded, what its rumor declares or a server announced, null when
+  /// neither did.
+  final int? blobSize;
+
+  /// False while the Blossom body waits for a download: the email then holds
+  /// only what its rumor and seal tell, and [mime] only the headers the
+  /// rumor's tags repeat, when it does. See `NostrMailClient.downloadEmail`.
+  final bool isDownloaded;
+
   final MimeMessage? _providedMime;
 
   /// Parsing walks the whole part tree and copies every body out of
@@ -77,6 +90,9 @@ class Email {
     this.decryptionKey,
     this.decryptionNonce,
     this.isPublic = false,
+    this.mailFrom,
+    this.blobSize,
+    this.isDownloaded = true,
     MimeMessage? mimeMessage,
   }) : _providedMime = mimeMessage;
 
@@ -103,19 +119,30 @@ class Email {
   /// Get the plain text body content.
   String? get textBody => _mimeMessage.decodeTextPlainPart();
 
-  /// Get the sender's address.
-  MailAddress? get sender =>
-      _mimeMessage.sender ??
-      (_mimeMessage.from != null && _mimeMessage.from!.isNotEmpty
-          ? _mimeMessage.from!.first
-          : null);
+  /// Get the sender's address. Until the body is downloaded, the envelope
+  /// sender of a bridged email whose rumor does not repeat its From.
+  MailAddress? get sender {
+    final from =
+        _mimeMessage.sender ??
+        (_mimeMessage.from != null && _mimeMessage.from!.isNotEmpty
+            ? _mimeMessage.from!.first
+            : null);
+    final mailFrom = this.mailFrom;
+    if (from != null || isDownloaded || mailFrom == null) return from;
+    return MailAddress(null, mailFrom);
+  }
 
   /// Who a sender verdict applies to: the pubkey, plus the lowercased From
   /// address when bridged, since every sender behind a bridge shares its
-  /// pubkey.
-  String get senderKey => isBridged
-      ? '$senderPubkey:${(_mimeMessage.fromEmail ?? '').toLowerCase()}'
-      : senderPubkey;
+  /// pubkey. Until the body is downloaded, the envelope sender stands in for
+  /// a From address the rumor does not repeat.
+  String get senderKey {
+    if (!isBridged) return senderPubkey;
+    final address = isDownloaded
+        ? _mimeMessage.fromEmail
+        : _mimeMessage.fromEmail ?? mailFrom;
+    return '$senderPubkey:${(address ?? '').toLowerCase()}';
+  }
 
   Map<String, dynamic> toJson() {
     final fromAddresses = _mimeMessage.from;
@@ -145,6 +172,9 @@ class Email {
       if (decryptionNonce != null) 'decryptionNonce': decryptionNonce,
       'isPublic': isPublic,
       'isBridged': isBridged,
+      'mailFrom': ?mailFrom,
+      'blobSize': ?blobSize,
+      'isDownloaded': isDownloaded,
     };
   }
 
@@ -166,6 +196,9 @@ class Email {
     ),
     isPublic: json['isPublic'] as bool? ?? false,
     isBridged: json['isBridged'] as bool? ?? false,
+    mailFrom: json['mailFrom'] as String?,
+    blobSize: json['blobSize'] as int?,
+    isDownloaded: json['isDownloaded'] as bool? ?? true,
   );
 
   @override

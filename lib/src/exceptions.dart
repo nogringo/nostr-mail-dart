@@ -42,6 +42,19 @@ class EmailParseException extends NostrMailException {
     : super('Failed to parse email: $details');
 }
 
+/// Thrown when the Blossom blob of an email is larger than the download was
+/// allowed to fetch.
+class BlobTooLargeException extends NostrMailException {
+  final String sha256;
+
+  /// What the rumor declares or a server announced, null when neither did or
+  /// when the bytes received proved the declaration wrong.
+  final int? size;
+
+  BlobTooLargeException(this.sha256, {required int maxSize, this.size})
+    : super('Blob $sha256 is larger than $maxSize bytes');
+}
+
 /// Thrown by a restore when the file is not a backup this version reads.
 class InvalidBackupException extends NostrMailException {
   InvalidBackupException(String details) : super('Invalid backup: $details');

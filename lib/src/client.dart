@@ -31,6 +31,7 @@ import 'client/schedule_manager.dart';
 import 'constants.dart';
 import 'exceptions.dart';
 import 'models/attachment_ref.dart';
+import 'models/download_limits.dart';
 import 'models/draft.dart';
 import 'models/email_delivery.dart';
 import 'models/email.dart';
@@ -188,6 +189,9 @@ class NostrMailClient {
   /// [nip05Resolver] finds the `_smtp@<domain>` bridge of a send to an SMTP
   /// recipient. Pass the app's own to share its cache; it stays yours to
   /// close. When null, the client makes one and closes it in [dispose].
+  ///
+  /// [downloadLimits] holds back the Blossom body of a received email larger
+  /// than its sender's verdict allows, see [setDownloadLimits].
   static Future<NostrMailClient> create({
     required Ndk ndk,
     required NostrMailDatabase database,
@@ -203,6 +207,7 @@ class NostrMailClient {
     OfflineBlossomUpload? blossomUploadQueue,
     String? schedulerDvm,
     List<String>? schedulerDvmReadRelays,
+    DownloadLimits downloadLimits = DownloadLimits.unlimited,
   }) async {
     await dropLegacySembastStores(db);
     final rebuildOwed = await database.openAndReportDrop();
@@ -274,6 +279,7 @@ class NostrMailClient {
       relayResolver,
       defaultBlossomServers: defaultBlossomServers,
       blossomCache: blossomCache,
+      downloadLimits: downloadLimits,
     );
 
     // Prime the in-memory settings cache from local storage so the sync
@@ -1065,8 +1071,13 @@ class NostrMailClient {
   /// blocking others, as when sorting requests. Published as one event, split
   /// only past several hundred senders, so a remote signer is solicited once
   /// for the lot rather than once per sender.
-  Future<void> setSenderVerdicts(Map<String, SenderVerdict> verdicts) =>
-      _senders.setVerdicts(verdicts);
+  ///
+  /// The bodies held back from these senders that their new limit lets
+  /// through are then downloaded in the background.
+  Future<void> setSenderVerdicts(Map<String, SenderVerdict> verdicts) async {
+    await _senders.setVerdicts(verdicts);
+    _sync.downloadHeldBack(senderKeys: verdicts.keys).ignore();
+  }
 
   /// The verdict on [senderKey], null when it has none.
   Future<SenderVerdict?> getSenderVerdict(String senderKey) =>
@@ -1080,6 +1091,12 @@ class NostrMailClient {
   Stream<Email> get onEmail => watch()
       .where((e) => e is EmailReceived)
       .cast<EmailReceived>()
+      .map((e) => e.email);
+
+  /// Held-back emails once their body is downloaded.
+  Stream<Email> get onDownloaded => watch()
+      .where((e) => e is EmailDownloaded)
+      .cast<EmailDownloaded>()
       .map((e) => e.email);
 
   Stream<MailEvent> get onLabel => _watch.onLabel;
@@ -1118,6 +1135,29 @@ class NostrMailClient {
   /// got to and what stopped it.
   Future<List<FailedGiftWrap>> getFailedGiftWraps() =>
       _sync.getFailedGiftWraps();
+
+  // ── Held-back bodies ────────────────────────────────────────────────────
+
+  /// The limits the sync downloads Blossom bodies under.
+  DownloadLimits get downloadLimits => _sync.downloadLimits;
+
+  /// Holds back from now on the Blossom body of a received email larger than
+  /// [limits] allows for its sender's verdict. The email is stored without
+  /// it, [Email.isDownloaded] false, and lands in its folder like any other.
+  ///
+  /// The bodies already held back that [limits] lets through are downloaded
+  /// before the returned future completes. Those that stay held back are
+  /// downloaded by [downloadEmail], by higher limits, or once a verdict on
+  /// their sender allows them.
+  Future<void> setDownloadLimits(DownloadLimits limits) =>
+      _sync.setDownloadLimits(limits);
+
+  /// Downloads the body of email [id] whatever its size, and returns the
+  /// email with it. An email already downloaded is returned as it is.
+  ///
+  /// [watch] then emits [EmailDownloaded]. Throws a [NostrMailException]
+  /// when the email does not exist or no Blossom server serves its body.
+  Future<Email> downloadEmail(String id) => _sync.download(id);
 
   // ── Backup ──────────────────────────────────────────────────────────────
 

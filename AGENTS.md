@@ -90,6 +90,7 @@ lib/
     │   ├── signature.dart       # Signature, SignatureChoice (new email / reply), SignatureImage
     │   ├── inline_signature.dart# A signature ready to send: cid: HTML + inline image parts
     │   ├── sender_verdict.dart  # SenderVerdict: allow or block
+    │   ├── download_limits.dart # DownloadLimits: Blossom body size the sync downloads, per verdict
     │   ├── encrypted_blob.dart  # AES-GCM blob metadata
     │   ├── email_delivery.dart  # EmailDelivery, RecipientDelivery, UrlDelivery, UnreachableDelivery
     │   ├── draft.dart           # Draft: a listing entry of a saved draft
@@ -253,6 +254,10 @@ await NostrMailClient.create({
 - `getPendingSenderCount()` / `watchPendingSenderCount()`: distinct senders in requests.
 - `getSummaries(folder: 'requests')` / `'spam'`, and `senderKey:` to list one sender. `moveToFolder(id, 'requests')` throws: requests takes no label.
 
+**Held-back bodies:**
+- `create(downloadLimits:)` / `setDownloadLimits(limits)`: a `DownloadLimits` gives, per verdict on the sender (`allowed`, also for the account's own mail, `unknown`, `blocked`), the bytes a Blossom body may weigh for the sync to download it on its own; null downloads everything, the default. An email past its limit is stored without its body (`Email.isDownloaded` / `EmailSummary.isDownloaded` false, `blobSize` when known) and routed like any other.
+- Higher limits (`setDownloadLimits` awaits those downloads) and a new verdict on the sender, local or synced, download what they now let through. `downloadEmail(id)` downloads one whatever its size; `watch()` emits `EmailDownloaded` for each.
+
 **Drafts (local-first, NIP-37):**
 - `saveDraft(mime, {draftId, mailFrom})`: a new draft without `draftId`, a new version of it with one. The wrap holds the unsigned self-copy rumor `EmailSender.buildSelfRumor` builds; a MIME of 32 KiB or more goes to Blossom, as for a sent email.
 - `deleteDraft(draftId)`: publishes a blank wrap with the same `d`.
@@ -317,7 +322,8 @@ dart test test/integration   # mock relays and Blossom servers
 - **Gift wraps** are decrypted with the NDK signer, and every failure is classified. `permanent` (a local key that cannot open it, a malformed body) is never retried. `transient` (a relay, a Blossom server, the network) is retried on every replay. `signer` covers a remote signer answering with an error: NIP-46 carries no error taxonomy, so a user refusing and a bunker unable to decrypt are indistinguishable, and each attempt can cost an approval prompt. Those get `maxSignerAttempts` tries, then the wrap is parked until `retry(eventId)`, the user's own gesture, which ignores the cap. A wrap records its seal and rumor as soon as it yields them, so a retry resumes at the Blossom fetch instead of asking the signer again.
 - **Sender**: the sender of a gift-wrapped email is the signer of its seal. The rumor's pubkey proves nothing and may be random, so nothing reads it as the author. The rumor id is the email id, so a rumor whose id does not match its content is dropped.
 - **BCC privacy**: `removeBccHeaders()` strips `Bcc:` and `Resent-Bcc:` from MIME before sending to anyone except the sender (when `keepCopy == true`).
-- **Large emails**: Content > 32 KB is uploaded to Blossom as an AES-256-GCM encrypted blob. The event then contains only the SHA-256 hash, key, and nonce.
+- **Large emails**: Content > 32 KB is uploaded to Blossom as an AES-256-GCM encrypted blob. The event then contains only the SHA-256 hash, key, nonce and size.
+- **Held-back bodies**: a download under a `DownloadLimits` never fetches more than the limit. A declared `size` past it costs no request, a `Content-Length` past it is not read, and a body running past it is cut off, so a sender lying about the size gains nothing. A blob already in the `BlossomCache` is used whatever its size.
 - **Private settings**: Stored as NIP-78 replaceable events encrypted to self with NIP-44. Decrypted JSON is cached locally so the app can read settings without waking the bunker.
 - **Senders list**: entries travel only in NIP-44 content encrypted to self; the events carry no entry tag. Each decryption is kept in `sender_list_decryptions`, a raw table, and failures follow the gift wrap rules (`permanent` never retried, `signer` given up after `maxSignerAttempts`).
 - **Public emails**: Must be signed (`signRumor = true`). BCC recipients of public emails receive a **shared signed rumor** gift-wrapped individually, with a `public-ref` tag pointing to the public event.
@@ -357,6 +363,9 @@ The protocol is [Senders And Spam](https://github.com/nogringo/nostr-mail-client
 
 ### Drafts
 The protocol is [Drafts](https://github.com/nogringo/nostr-mail-client/blob/main/docs/drafts-protocol.md). A draft is a kind 31234 with only `d` (32 random hex chars) and `["k", "1301"]`, whose NIP-44 content to self is the unsigned self-copy rumor, `sig` left out. The latest wrap of a `d` is the current version (highest `created_at`, then lowest id), which is why `DraftManager` dates a save after the current version; a blank content deletes the draft. `drafts` keeps one row per `d`, deleted ones included, so an older version arriving late never resurrects a draft. A wrap this device signs is recorded open.
+
+### Held-back bodies
+`MailSync._receive` builds the email of a rumor or public event in two steps: `emailEnvelope` (what the event tells, `isDownloaded` false, a MIME holding only the headers `summaryHeaders` reads from the rumor's `subject`, `from`, `to` and `date` tags) then `completeEmail` (the body, inline or from Blossom under the limit of the sender's verdict). A `BlobTooLargeException` stores the envelope instead, and the wrap is marked stored like any other: the email exists, its body is owed. `emails.downloaded` marks those rows, `blob_size` keeps what was learned of the size (the rumor's `size` tag, else a server's `Content-Length`, forgotten once the bytes prove a declaration wrong). `downloadHeldBack` reconsiders them after `setDownloadLimits` and after every verdict change, `download` fetches one uncapped; both complete the row in place and emit `EmailDownloaded`, unless the email was deleted meanwhile. A held-back bridged email whose rumor has no `from` tag has no From address yet: `senderKey` uses its `mail-from` envelope sender until the body arrives. `EmailSender` writes those tags with `summaryTags` on every Blossom rumor it sends, capped so the rumor stays small enough for NIP-44. Backups and mbox exports skip these bodies rather than download them.
 
 ### `Email.isBridged`
 An email is bridged when its rumor carries a `mail-from` tag. Its `senderPubkey` is then the bridge's, shared by every legacy sender behind it: `senderKey` tells those senders apart, adding the lowercased From address.

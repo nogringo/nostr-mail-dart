@@ -19,6 +19,7 @@ typedef ExportedEmail = ({
   String? blossomHash,
   String? decryptionKey,
   String? decryptionNonce,
+  bool downloaded,
 });
 
 /// Repository for stored emails.
@@ -263,6 +264,8 @@ class EmailRepository {
         v.isPublic,
         v.isBridged,
         v.preview,
+        v.downloaded,
+        v.blobSize,
       ])
       ..where(where(v))
       ..orderBy([
@@ -309,6 +312,8 @@ class EmailRepository {
           attachmentRefs: refs[row.read(v.id)!] ?? const [],
           labels: customLabels[row.read(v.id)!] ?? const [],
           tags: tags[row.read(v.id)!] ?? const [],
+          isDownloaded: row.read(v.downloaded)!,
+          blobSize: row.read(v.blobSize),
         ),
     ];
   }
@@ -331,8 +336,26 @@ class EmailRepository {
     return _load(rows, recipientPubkey: recipientPubkey);
   }
 
-  /// The Blossom blob of every email of [recipientPubkey] stored in one, with
-  /// the pubkey of its sender.
+  /// The emails of [recipientPubkey] whose Blossom body waits for a download,
+  /// only those of [senderKeys] when given.
+  Future<List<EmailRecord>> pendingDownloads({
+    required String recipientPubkey,
+    Iterable<String>? senderKeys,
+  }) async {
+    final rows =
+        await (_db.select(_db.emailStates)..where((v) {
+              final pending =
+                  v.recipientPubkey.equals(recipientPubkey) &
+                  v.downloaded.not();
+              if (senderKeys == null) return pending;
+              return pending & v.senderKey.isIn(senderKeys);
+            }))
+            .get();
+    return _load(rows, recipientPubkey: recipientPubkey);
+  }
+
+  /// The Blossom blob of every downloaded email of [recipientPubkey] stored in
+  /// one, with the pubkey of its sender.
   Future<List<({String hash, String senderPubkey})>> blossomBlobs({
     required String recipientPubkey,
   }) async {
@@ -342,7 +365,8 @@ class EmailRepository {
               ..addColumns([emails.blossomHash, emails.senderPubkey])
               ..where(
                 emails.recipientPubkey.equals(recipientPubkey) &
-                    emails.blossomHash.isNotNull(),
+                    emails.blossomHash.isNotNull() &
+                    emails.downloaded,
               ))
             .get();
     return [
@@ -371,6 +395,7 @@ class EmailRepository {
                 v.blossomHash,
                 v.decryptionKey,
                 v.decryptionNonce,
+                v.downloaded,
               ])
               ..where(v.recipientPubkey.equals(recipientPubkey))
               ..orderBy([OrderingTerm.asc(v.date)]))
@@ -386,6 +411,7 @@ class EmailRepository {
           blossomHash: row.read(v.blossomHash),
           decryptionKey: row.read(v.decryptionKey),
           decryptionNonce: row.read(v.decryptionNonce),
+          downloaded: row.read(v.downloaded)!,
         ),
     ];
   }
@@ -484,6 +510,9 @@ class EmailRepository {
           isStarred: row.isStarred,
           labels: customLabels[row.id] ?? const [],
           tags: tags[row.id] ?? const [],
+          mailFrom: row.mailFrom,
+          blobSize: row.blobSize,
+          isDownloaded: row.downloaded,
         ),
     ];
   }
@@ -588,6 +617,9 @@ class EmailRepository {
     subject: r.subject,
     bodyPlain: r.bodyPlain,
     preview: r.preview,
+    mailFrom: r.mailFrom,
+    blobSize: r.blobSize,
+    downloaded: r.isDownloaded,
   );
 
   /// Every word of [search] as a quoted prefix term, so user input never
