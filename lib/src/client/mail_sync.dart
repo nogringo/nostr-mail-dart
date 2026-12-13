@@ -808,9 +808,20 @@ class MailSync {
     }
   }
 
+  /// Lists being processed. Like a wrap, a list the live subscription and a
+  /// cache replay hand over at once would ask the signer twice.
+  final Map<String, Future<void>> _sendersListsInFlight = {};
+
   /// An Add or a Remove on the account's senders list, whose entries travel
   /// in content encrypted to the account itself.
-  Future<void> onSendersList(Nip01Event event) async {
+  Future<void> onSendersList(Nip01Event event) =>
+      _sendersListsInFlight[event.id] ??= _onSendersList(event).whenComplete(
+        () {
+          _sendersListsInFlight.remove(event.id);
+        },
+      );
+
+  Future<void> _onSendersList(Nip01Event event) async {
     final account = _ndk.accounts.getLoggedAccount();
     if (account == null || event.pubKey != account.pubkey) return;
     if (event.kind != listAddKind && event.kind != listRemoveKind) return;

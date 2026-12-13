@@ -271,6 +271,17 @@ void main() {
       expect(await verdictOf('bob'), SenderVerdict.allow);
     });
 
+    test('a list handed over twice at once asks the signer once', () async {
+      final signer = loginRemote();
+      final event = await listEvent([
+        ['sender', 'bob', 'allow'],
+      ]);
+      await Future.wait([sync.onSendersList(event), sync.onSendersList(event)]);
+
+      expect(signer.decryptions, 1);
+      expect(await verdictOf('bob'), SenderVerdict.allow);
+    });
+
     test('a remote signer that keeps failing is given up on', () async {
       final signer = loginRemote()..refuses = true;
       final event = await listEvent([
