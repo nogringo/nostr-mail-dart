@@ -2,6 +2,7 @@ import 'package:blossom_cache/blossom_cache.dart';
 import 'package:enough_mail_plus/enough_mail.dart';
 import 'package:ndk/ndk.dart';
 import 'package:ndk/shared/nips/nip01/bip340.dart';
+import 'package:ndk/shared/nips/nip01/key_pair.dart';
 import 'package:nostr_mail/nostr_mail.dart';
 import 'package:sembast/sembast_memory.dart';
 import 'package:test/test.dart';
@@ -11,6 +12,26 @@ import '../../helpers/test_database.dart';
 import '../../mocks/mock_relay.dart';
 import '../../helpers/test_sync_engine.dart';
 import '../../helpers/wait_for_broadcasts.dart';
+
+/// A signer standing for a remote one, which counts its decryptions.
+class _RemoteSigner extends Bip340EventSigner {
+  _RemoteSigner(KeyPair keys)
+    : super(privateKey: keys.privateKey, publicKey: keys.publicKey);
+
+  int decryptions = 0;
+
+  @override
+  Future<String?> decryptNip44({
+    required String ciphertext,
+    required String senderPubKey,
+  }) {
+    decryptions++;
+    return super.decryptNip44(
+      ciphertext: ciphertext,
+      senderPubKey: senderPubKey,
+    );
+  }
+}
 
 void main() {
   group('PrivateSettings end-to-end', () {
@@ -447,5 +468,82 @@ void main() {
       },
       timeout: const Timeout(Duration(seconds: 30)),
     );
+  });
+
+  group('Private settings decryption', () {
+    late MockRelay relay;
+    late KeyPair keys;
+
+    setUp(() async {
+      relay = MockRelay(name: 'relay', explicitPort: 19039);
+      await relay.startServer();
+      keys = Bip340.generatePrivateKey();
+    });
+
+    tearDown(() async => await relay.stopServer());
+
+    Future<(Ndk, _RemoteSigner)> device() async {
+      final ndk = Ndk(
+        NdkConfig(
+          eventVerifier: Bip340EventVerifier(),
+          cache: MemCacheManager(),
+          bootstrapRelays: [relay.url],
+        ),
+      );
+      addTearDown(ndk.destroy);
+      final signer = _RemoteSigner(keys);
+      ndk.accounts.loginExternalSigner(signer: signer);
+      return (ndk, signer);
+    }
+
+    Future<NostrMailClient> clientOn(Ndk ndk) async {
+      final db = await databaseFactoryMemory.openDatabase(
+        'test_private_settings_${DateTime.now().microsecondsSinceEpoch}_e',
+      );
+      final client = await NostrMailClient.create(
+        ndk: ndk,
+        database: testDatabase(),
+        db: db,
+        syncEngine: testSyncEngine(ndk, db),
+        blossomCache: await openTestBlossomCache('private_settings_e'),
+        indexerRelays: [relay.url],
+        defaultNip65Relays: [relay.url],
+      );
+      addTearDown(client.dispose);
+      return client;
+    }
+
+    test(
+      'asks the signer once per version, across reads and restarts',
+      () async {
+        final (otherNdk, _) = await device();
+        final other = await clientOn(otherNdk);
+        await other.setPrivateSettings(const PrivateSettings(signature: 'hi'));
+        await waitForBroadcasts(other.broadcastQueue);
+
+        final (ndk, signer) = await device();
+        final client = await clientOn(ndk);
+        final reads = await Future.wait([
+          client.fetchPrivateSettings(),
+          client.fetchPrivateSettings(),
+        ]);
+        expect(reads.map((s) => s?.signature), ['hi', 'hi']);
+
+        final restarted = await clientOn(ndk);
+        expect((await restarted.fetchPrivateSettings())?.signature, 'hi');
+        expect(signer.decryptions, 1);
+      },
+      timeout: const Timeout(Duration(seconds: 30)),
+    );
+
+    test('never asks the signer to read back its own write', () async {
+      final (ndk, signer) = await device();
+      final client = await clientOn(ndk);
+      await client.setPrivateSettings(const PrivateSettings(signature: 'hi'));
+      await waitForBroadcasts(client.broadcastQueue);
+
+      expect((await client.fetchPrivateSettings())?.signature, 'hi');
+      expect(signer.decryptions, 0);
+    }, timeout: const Timeout(Duration(seconds: 30)));
   });
 }

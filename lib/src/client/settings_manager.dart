@@ -182,9 +182,15 @@ class SettingsManager {
     Account account,
   ) async {
     final pubkey = event.pubKey;
-    final decrypted = await account.signer.decryptNip44(
-      ciphertext: event.content,
-      senderPubKey: pubkey,
+    // Kept per event id, so the signer is asked once per version.
+    final decrypted = await _ndk.decryptedEventPayloads.loadOrDecrypt(
+      event: event,
+      viewerPubKey: account.pubkey,
+      scheme: DecryptedPayloadScheme.nip44,
+      decrypt: () => account.signer.decryptNip44(
+        ciphertext: event.content,
+        senderPubKey: pubkey,
+      ),
     );
     if (decrypted == null || decrypted.isEmpty) {
       throw NostrMailException('Cannot decrypt private settings');
@@ -205,8 +211,9 @@ class SettingsManager {
     final account = _signingAccount(pubkey);
     pubkey = account.pubkey;
 
+    final plaintext = settings.toJson();
     final encrypted = await account.signer.encryptNip44(
-      plaintext: settings.toJson(),
+      plaintext: plaintext,
       recipientPubKey: pubkey,
     );
     if (encrypted == null) {
@@ -228,8 +235,15 @@ class SettingsManager {
     );
 
     final signed = await account.signer.sign(event);
+    // Reading back the version just written then never asks the signer.
+    await _ndk.decryptedEventPayloads.loadOrDecrypt(
+      event: signed,
+      viewerPubKey: pubkey,
+      scheme: DecryptedPayloadScheme.nip44,
+      decrypt: () async => plaintext,
+    );
 
-    await _repo.save(pubkey: pubkey, json: settings.toJson());
+    await _repo.save(pubkey: pubkey, json: plaintext);
     _cache[pubkey] = settings.withSource(signed);
 
     await _broadcastQueue.broadcast(
