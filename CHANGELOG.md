@@ -4,7 +4,7 @@ Resolves NIP-05 addresses with `dostr_nip05` instead of `ndk.nip05`, no longer g
 
 ### Upgrading
 
-- Needs `url_set_for_ndk` 0.3.0 (`UrlSet.blossomInbox`), `blossom_upload_queue_shim_for_ndk` 0.13.0 (`pinFor`), `sync_engine_shim_for_ndk` 0.10.0 and `broadcast_queue_shim_for_ndk` 0.9.0, which take that `url_set_for_ndk`, and `enough_mail_plus` 2.3.1.
+- Needs `url_set_for_ndk` 0.3.0 (`UrlSet.blossomInbox`), `blossom_upload_queue_shim_for_ndk` 0.13.0 (`pinFor`), `sync_engine_shim_for_ndk` 0.10.0 and `broadcast_queue_shim_for_ndk` 0.9.0, which take that `url_set_for_ndk`, `nostr_event_scheduler` 0.8.0, which takes those shims, and `enough_mail_plus` 2.3.1.
 - Add `dostr_nip05: ^0.1.0` and pass a `Nip05Resolver` to `resolveRecipient` in place of `ndk`. Give the same one to `create` so the client looks bridges up through the same cache.
 - Pass `senderPubkey` to `parseEmailEvent`: the seal's pubkey for a gift-wrapped rumor, the event's own for a signed public email.
 - Nothing to migrate locally. The schema moves to 13 and the emails are rebuilt from the NDK cache on first open, without network or signer, each with the sender its seal proves. Deliveries of emails sent before keep reading their single upload entry.
