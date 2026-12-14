@@ -1,4 +1,6 @@
 import 'package:blossom_cache/blossom_cache.dart';
+import 'package:broadcast_queue_shim_for_ndk/broadcast_queue_shim_for_ndk.dart'
+    show OfflineBroadcast;
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 import 'package:idb_shim/idb_client_memory.dart' hide Database;
@@ -25,6 +27,9 @@ class TestUser {
   List<String>? schedulerDvmReadRelays;
   DownloadLimits downloadLimits;
 
+  /// Handed to the client, which leaves it to the test to start and dispose.
+  OfflineBroadcast? broadcastQueue;
+
   /// Whether [create] publishes the account's relay lists on the default
   /// relays, as the app does for every account it creates.
   bool publishesRelayLists;
@@ -50,6 +55,7 @@ class TestUser {
     this.schedulerDvmReadRelays,
     this.downloadLimits = DownloadLimits.unlimited,
     this.publishesRelayLists = true,
+    this.broadcastQueue,
     KeyPair? keyPair,
   }) : _existingKeyPair = keyPair;
 
@@ -104,6 +110,7 @@ class TestUser {
       schedulerDvm: schedulerDvm,
       schedulerDvmReadRelays: schedulerDvmReadRelays,
       downloadLimits: downloadLimits,
+      broadcastQueue: broadcastQueue,
     );
 
     return this;

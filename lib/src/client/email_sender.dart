@@ -787,7 +787,8 @@ class EmailSender {
 
   /// Delivers the sender's own wrap and, when the Sent copy was saved locally,
   /// records the wrap too: a deletion needs its id, and the sync may not have
-  /// brought it back yet.
+  /// brought it back yet. The wrap goes to the NDK cache at once, since the
+  /// mail store keeps no copy and the queue's first attempt may not have run.
   Future<OutgoingEvent> _deliverSelfCopy(
     Delivery delivery,
     Nip01Event rumor,
@@ -798,12 +799,15 @@ class EmailSender {
     senderPubkey,
     relays,
     onBuilt: delivery.saveSelfCopy
-        ? (wrap) => _giftWrapRepo.saveOpened(
-            wrap.event,
-            recipientPubkey: senderPubkey,
-            seal: wrap.seal!,
-            rumor: rumor,
-          )
+        ? (wrap) async {
+            await _ndk.config.cache.saveEvent(wrap.event);
+            await _giftWrapRepo.saveOpened(
+              wrap.event,
+              recipientPubkey: senderPubkey,
+              seal: wrap.seal!,
+              rumor: rumor,
+            );
+          }
         : null,
   );
 
