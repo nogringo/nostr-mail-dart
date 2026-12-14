@@ -25,7 +25,7 @@ environment:
 
 dependencies:
   ndk: ^0.11.0-dev.3
-  enough_mail_plus: ^2.2.4
+  enough_mail_plus: ^2.3.1
   nostr_event_scheduler: ^0.7.0
   sembast: ^3.8.6
   http: ^1.6.0

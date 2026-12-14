@@ -38,7 +38,7 @@ Future<void> _walk(
   part.parse();
 
   final children = part.parts;
-  if (children != null && children.isNotEmpty) {
+  if (children != null && children.isNotEmpty && !isAttachedMessage(part)) {
     // Container part: drop the cached raw text so render() recurses through
     // the children list (which has already been parsed into MimePart nodes).
     part.mimeData = null;
@@ -83,6 +83,11 @@ String? _stripAngleBrackets(String? value) {
   }
   return trimmed.isEmpty ? null : trimmed;
 }
+
+/// An attached email, such as an `.eml` file: the parser exposes its parts as
+/// children, but they belong to that email, not to the one being read.
+bool isAttachedMessage(MimePart part) =>
+    part.mediaType.isMessage && _isAttachment(part);
 
 bool _isAttachment(MimePart part) {
   final disposition = part.getHeaderContentDisposition()?.disposition;
