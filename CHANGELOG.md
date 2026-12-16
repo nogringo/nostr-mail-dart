@@ -1,5 +1,9 @@
 ## 10.0.1
 
+### Changed
+
+- **`recommendedNip65Relays` no longer lists `wss://nos.lol`**, which no longer answers. An account without a relay list falls back to `wss://relay.nmail.li`, `wss://relay.ditto.pub` and `wss://relay.primal.net`.
+
 ### Fixed
 
 - **A sent email showed in Sent only once something else reloaded it.** The sending device records its own gift wrap as opened, so the sync skips it when the relays serve it back, and `watch()` emitted nothing for the email. A send that keeps a copy now emits `EmailReceived` with it once the Sent copy is saved.

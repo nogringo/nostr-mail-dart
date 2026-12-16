@@ -100,7 +100,6 @@ const recommendedDmRelays = ['wss://relay.nmail.li', 'wss://auth.nostr1.com'];
 const recommendedNip65Relays = [
   'wss://relay.nmail.li',
   'wss://relay.ditto.pub',
-  'wss://nos.lol',
   'wss://relay.primal.net',
 ];
 

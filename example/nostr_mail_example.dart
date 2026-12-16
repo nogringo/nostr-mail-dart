@@ -17,7 +17,7 @@ void main() async {
   // Initialize NDK with your keys
   final ndk = Ndk(
     NdkConfig(
-      bootstrapRelays: ['wss://relay.damus.io', 'wss://nos.lol'],
+      bootstrapRelays: ['wss://relay.damus.io', 'wss://relay.primal.net'],
       eventVerifier: Bip340EventVerifier(),
       cache: MemCacheManager(),
     ),
