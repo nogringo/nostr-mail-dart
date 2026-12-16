@@ -1,3 +1,9 @@
+## 10.0.1
+
+### Fixed
+
+- **A sent email showed in Sent only once something else reloaded it.** The sending device records its own gift wrap as opened, so the sync skips it when the relays serve it back, and `watch()` emitted nothing for the email. A send that keeps a copy now emits `EmailReceived` with it once the Sent copy is saved.
+
 ## 10.0.0
 
 Resolves NIP-05 addresses with `dostr_nip05` instead of `ndk.nip05`, no longer goes through ndk's gift wrap and Blossom helpers, takes the sender of an email from its seal, can hold back the Blossom body of a received email past a size limit set per sender verdict, and sends each recipient its Blossom blob on its [inbox servers](https://openspecs.uid.ovh/spec/npub1kg4sdvz3l4fr99n2jdz2vdxe2mpacva87hkdetv76ywacsfq5leqquw5te/bud-inbox-servers), pinned for it.

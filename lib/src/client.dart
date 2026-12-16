@@ -312,6 +312,7 @@ class NostrMailClient {
       emailRepo,
       giftWrapRepo,
       deliveryRepo,
+      bus,
       nip05,
       defaultBlossomServers: defaultBlossomServers,
       nip05Overrides: nip05Overrides,

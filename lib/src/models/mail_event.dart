@@ -8,8 +8,8 @@ sealed class MailEvent {
   MailEvent({DateTime? timestamp}) : timestamp = timestamp ?? DateTime.now();
 }
 
-/// A new email was received. Its body may still wait for a download, see
-/// [Email.isDownloaded] and [EmailDownloaded].
+/// A new email was received, or a send saved its Sent copy. Its body may still
+/// wait for a download, see [Email.isDownloaded] and [EmailDownloaded].
 class EmailReceived extends MailEvent {
   final Email email;
 

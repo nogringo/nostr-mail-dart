@@ -13,6 +13,7 @@ import 'package:ndk/ndk.dart';
 import '../constants.dart';
 import '../exceptions.dart';
 import '../models/email.dart';
+import '../models/mail_event.dart';
 import '../models/recipient.dart';
 import '../services/bridge_resolver.dart';
 import '../services/email_parser.dart';
@@ -28,6 +29,7 @@ import '../utils/mime_message_cleaner.dart';
 import '../utils/summary_tags.dart';
 import 'settings_manager.dart';
 import 'email_delivery.dart';
+import 'event_bus.dart';
 
 /// Handles building, encrypting and sending emails via Nostr GiftWraps.
 class EmailSender {
@@ -41,6 +43,7 @@ class EmailSender {
   final EmailRepository _emailRepo;
   final GiftWrapRepository _giftWrapRepo;
   final DeliveryRepository _deliveryRepo;
+  final EventBus _bus;
   final List<String> _defaultBlossomServers;
   final Nip05Resolver _nip05;
   final Map<String, String>? nip05Overrides;
@@ -55,6 +58,7 @@ class EmailSender {
     this._emailRepo,
     this._giftWrapRepo,
     this._deliveryRepo,
+    this._bus,
     this._nip05, {
     List<String>? defaultBlossomServers,
     this.nip05Overrides,
@@ -755,7 +759,8 @@ class EmailSender {
   /// The same rumor will eventually come back via the gift wrap sync. Saving
   /// it now means the UI shows the email in `Sent` instantly, independently
   /// of relay round-trips. The save is idempotent on `rumor.id`, so the
-  /// sync-engine path is a no-op once the gift wrap arrives.
+  /// sync-engine path is a no-op once the gift wrap arrives, and emits no
+  /// [EmailReceived]: this one does.
   Future<void> _saveSelfCopy({
     required Nip01Event rumor,
     required String mimeContent,
@@ -783,6 +788,7 @@ class EmailSender {
       mimeMessage: mimeMessage,
     );
     await _emailRepo.save(EmailRecord.fromEmail(email));
+    _bus.emit(EmailReceived(email: email, timestamp: email.date));
   }
 
   /// Delivers the sender's own wrap and, when the Sent copy was saved locally,
