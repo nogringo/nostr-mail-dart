@@ -329,7 +329,7 @@ class NostrMailClient {
       emailSender,
       blossomCache,
       defaultDvm: schedulerDvm,
-      dvmReadRelays: schedulerDvmReadRelays,
+      defaultDvmReadRelays: schedulerDvmReadRelays,
       defaultBlossomServers: defaultBlossomServers,
     );
 
@@ -1304,9 +1304,15 @@ class NostrMailClient {
   /// Schedule an email to be sent at [at] by a Scheduler DVM. Returns the
   /// created [ScheduledEmail]; cancel it with [cancelScheduledEmail].
   ///
-  /// The DVM is [dvmPubkey] or the `schedulerDvm` configured in [create], and
-  /// throws when neither is set. The email is not saved to Sent now: it lands
-  /// there through the normal sync once the DVM publishes at [at].
+  /// Each of [dvmPubkeys] is asked to send the whole email, so one of them
+  /// still running at [at] is enough. They publish the same signed events,
+  /// which the relays store once. It defaults to the `schedulerDvm` configured
+  /// in [create], and throws when there is none. The email is not saved to Sent
+  /// now: it lands there through the normal sync once a DVM publishes at [at].
+  ///
+  /// [dvmReadRelays], or the `schedulerDvmReadRelays` configured in [create],
+  /// reach the DVMs whose NIP-65 list cannot be found: self-hosted ones that
+  /// are not announced on public relays.
   Future<ScheduledEmail> scheduleEmail({
     required List<Recipient> to,
     List<Recipient> cc = const [],
@@ -1319,7 +1325,9 @@ class NostrMailClient {
     bool signRumor = false,
     bool isPublic = false,
     required DateTime at,
-    String? dvmPubkey,
+    @Deprecated('Use dvmPubkeys') String? dvmPubkey,
+    List<String>? dvmPubkeys,
+    List<String>? dvmReadRelays,
   }) => _schedule.scheduleEmail(
     to: to,
     cc: cc,
@@ -1332,7 +1340,8 @@ class NostrMailClient {
     signRumor: signRumor,
     isPublic: isPublic,
     at: at,
-    dvmPubkey: dvmPubkey,
+    dvmPubkeys: dvmPubkeys ?? (dvmPubkey == null ? null : [dvmPubkey]),
+    dvmReadRelays: dvmReadRelays,
   );
 
   /// Schedule a pre-built [message]. See [scheduleEmail].
@@ -1346,7 +1355,9 @@ class NostrMailClient {
     bool isPublic = false,
     String? mailFrom,
     required DateTime at,
-    String? dvmPubkey,
+    @Deprecated('Use dvmPubkeys') String? dvmPubkey,
+    List<String>? dvmPubkeys,
+    List<String>? dvmReadRelays,
   }) => _schedule.scheduleMime(
     message,
     to: to,
@@ -1357,7 +1368,8 @@ class NostrMailClient {
     isPublic: isPublic,
     mailFrom: mailFrom,
     at: at,
-    dvmPubkey: dvmPubkey,
+    dvmPubkeys: dvmPubkeys ?? (dvmPubkey == null ? null : [dvmPubkey]),
+    dvmReadRelays: dvmReadRelays,
   );
 
   /// All scheduled (not-yet-sent) emails, soonest send time first.

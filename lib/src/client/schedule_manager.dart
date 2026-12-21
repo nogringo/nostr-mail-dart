@@ -29,7 +29,7 @@ class ScheduleManager {
   final EmailSender _sender;
   final BlossomCache _blossomCache;
   final String? defaultDvm;
-  final List<String>? dvmReadRelays;
+  final List<String>? defaultDvmReadRelays;
   final List<String>? defaultBlossomServers;
 
   ScheduleManager(
@@ -38,7 +38,7 @@ class ScheduleManager {
     this._sender,
     this._blossomCache, {
     this.defaultDvm,
-    this.dvmReadRelays,
+    this.defaultDvmReadRelays,
     this.defaultBlossomServers,
   });
 
@@ -81,7 +81,8 @@ class ScheduleManager {
     bool signRumor = false,
     bool isPublic = false,
     required DateTime at,
-    String? dvmPubkey,
+    List<String>? dvmPubkeys,
+    List<String>? dvmReadRelays,
   }) async {
     final message = await _sender.composeMime(
       to: to,
@@ -101,7 +102,8 @@ class ScheduleManager {
       signRumor: signRumor,
       isPublic: isPublic,
       at: at,
-      dvmPubkey: dvmPubkey,
+      dvmPubkeys: dvmPubkeys,
+      dvmReadRelays: dvmReadRelays,
     );
   }
 
@@ -109,9 +111,12 @@ class ScheduleManager {
   ///
   /// Mirrors `EmailSender.sendMime` routing: [to]/[cc]/[bcc] drive delivery and
   /// [at] dates the rumors. [at] also overwrites the [message] Date header, so
-  /// the recipient sees the send date, not when it was composed. The DVM that
-  /// runs the jobs is [dvmPubkey] or the configured default; throws when
-  /// neither is set.
+  /// the recipient sees the send date, not when it was composed. Each of
+  /// [dvmPubkeys], or the configured default, gets every job; throws when there
+  /// is none.
+  ///
+  /// [dvmReadRelays], or the configured ones, reach the DVMs whose NIP-65 list
+  /// cannot be found.
   Future<ScheduledEmail> scheduleMime(
     MimeMessage message, {
     required List<Recipient> to,
@@ -122,10 +127,11 @@ class ScheduleManager {
     bool isPublic = false,
     String? mailFrom,
     required DateTime at,
-    String? dvmPubkey,
+    List<String>? dvmPubkeys,
+    List<String>? dvmReadRelays,
   }) async {
-    final dvm = dvmPubkey ?? defaultDvm;
-    if (dvm == null) {
+    final dvms = dvmPubkeys ?? [?defaultDvm];
+    if (dvms.isEmpty) {
       throw NostrMailException('No scheduler DVM configured');
     }
 
@@ -152,10 +158,10 @@ class ScheduleManager {
         .map(
           (e) => SchedulePackageItem(
             event: e.event,
-            dvmPubkeys: [dvm],
+            dvmPubkeys: dvms,
             at: at,
             relays: e.relays,
-            dvmReadRelays: dvmReadRelays,
+            dvmReadRelays: dvmReadRelays ?? defaultDvmReadRelays,
           ),
         )
         .toList();

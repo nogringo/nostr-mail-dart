@@ -1,5 +1,5 @@
 import 'package:dostr_nip19/dostr_nip19.dart';
-import 'package:ndk/entities.dart' show ReadWriteMarker;
+import 'package:ndk/entities.dart' show Nip01Event, ReadWriteMarker;
 import 'package:ndk/shared/nips/nip01/bip340.dart';
 import 'package:nostr_event_scheduler/nostr_event_scheduler.dart';
 import 'package:nostr_mail/nostr_mail.dart';
@@ -9,6 +9,7 @@ import 'package:test/test.dart';
 
 import '../../helpers/publish_relay_lists.dart';
 import '../../helpers/test_user.dart';
+import '../../helpers/wait_for_broadcasts.dart';
 import '../../mocks/mock_relay.dart';
 
 void main() {
@@ -133,6 +134,52 @@ void main() {
       );
     },
   );
+
+  test('a DVM given per call is reached on its own read relays', () async {
+    final relay = MockRelay(name: 'relay', explicitPort: 19091);
+    final dvmRelay = MockRelay(name: 'dvm relay', explicitPort: 19092);
+    await relay.startServer();
+    await dvmRelay.startServer();
+    addTearDown(() async {
+      await relay.stopServer();
+      await dvmRelay.stopServer();
+    });
+
+    final dvm = Bip340.generatePrivateKey();
+    final recipient = await listedKeyPair([relay.url]);
+    final sender = await TestUser(
+      'scheduler per call sender',
+      defaultDmRelays: [relay.url],
+      schedulerDvm: Bip340.generatePrivateKey().publicKey,
+      schedulerDvmReadRelays: [relay.url],
+    ).create();
+    addTearDown(() async => await sender.destroy());
+
+    final scheduled = await sender.client.scheduleEmail(
+      to: [NostrRecipient.fromPubkey(recipient.publicKey)],
+      subject: 'own dvm',
+      body: 'hello',
+      at: DateTime.now().add(const Duration(days: 30)),
+      dvmPubkeys: [dvm.publicKey],
+      dvmReadRelays: [dvmRelay.url],
+    );
+
+    List<Nip01Event> received(int kind) =>
+        dvmRelay.receivedEvents.where((e) => e.kind == kind).toList();
+
+    await waitForBroadcasts(sender.client.broadcastQueue);
+    expect(received(5905).map((e) => e.getFirstTag('p')), [
+      dvm.publicKey,
+      dvm.publicKey,
+    ]);
+
+    await sender.client.cancelScheduledEmail(scheduled.packageId);
+    await waitForBroadcasts(sender.client.broadcastQueue);
+    expect(
+      received(5).expand((e) => e.getTags('e')),
+      containsAll(received(5905).map((e) => e.id)),
+    );
+  });
 
   test('a schedule stored on Blossom lists its subject and reopens', () async {
     final relay = MockRelay(name: 'relay', explicitPort: 19037);

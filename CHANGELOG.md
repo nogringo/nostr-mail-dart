@@ -1,3 +1,15 @@
+## 10.1.0
+
+### Added
+
+- **`scheduleEmail` and `scheduleMime` take `dvmPubkeys`**, to schedule an email with several DVMs at once. Each is asked to send the whole email, so it still goes out when one of them is offline or gone, and only once: they publish the same signed events. A cancellation reaches them all.
+- **They also take `dvmReadRelays`**, the relays that reach the DVMs whose NIP-65 list cannot be found. They were only configurable in `create`, so an app letting its user pick another DVM could not change them.
+
+### Changed
+
+- **`dvmPubkey` is deprecated** for `dvmPubkeys: [dvmPubkey]`.
+- **`nostr_event_scheduler` 0.8.2 is required.** The cancellation of a job and the status of its DVM now go through these relays too, where only the request did.
+
 ## 10.0.1
 
 ### Changed
