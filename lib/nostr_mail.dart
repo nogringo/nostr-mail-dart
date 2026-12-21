@@ -23,6 +23,7 @@ export 'src/models/mail_entry.dart';
 export 'src/models/mail_event.dart';
 export 'src/models/ndk_data_response.dart';
 export 'src/models/private_settings.dart' show PrivateSettings;
+export 'src/models/public_settings.dart' show PublicSettings;
 export 'src/models/recipient.dart'
     show Recipient, NostrRecipient, SmtpRecipient;
 export 'src/models/scheduled_email.dart'

@@ -1,7 +1,7 @@
 # nostr_mail — Agent Guide
 
 > Dart SDK for sending and receiving emails over the Nostr protocol using NIP-59 gift-wrapped messages.
-> Version: 10.0.1 | Dart SDK: ^3.12.0 | Platforms: Android, iOS, Linux, macOS, Web, Windows
+> Version: 11.0.0 | Dart SDK: ^3.12.0 | Platforms: Android, iOS, Linux, macOS, Web, Windows
 
 ---
 
@@ -14,7 +14,7 @@
 - Local caching (`drift` on SQLite) and full-text search (FTS5)
 - Large-attachment offload to **Blossom** servers (AES-256-GCM encrypted blobs)
 - Metadata labels (trash, archive, read, starred) via **NIP-32** (kind 1985), gift-wrapped to the account itself ([Nostr Mail Labels](https://github.com/nogringo/protocols/blob/main/nostr-mail-labels.md))
-- Cross-device private settings sync via **NIP-78** (kind 30078, NIP-44 encrypted)
+- Cross-device private settings sync via **NIP-78** (kind 30078, NIP-44 encrypted), and public settings others read (`prefer_nostr`)
 - Inbox / Requests / Spam routing by sender verdicts, kept in an append-only list (kinds 1990/1991, NIP-44 encrypted) ([Senders And Spam](https://github.com/nogringo/nostr-mail-client/blob/main/docs/senders-and-spam.md))
 - Public email posts (signed kind 1301, optionally with BCC gift wraps)
 - Email drafts as **NIP-37** draft wraps (kind 31234, `k` 1301) holding the self-copy rumor, on the private relays ([Drafts](https://github.com/nogringo/nostr-mail-client/blob/main/docs/drafts-protocol.md))
@@ -89,6 +89,7 @@ lib/
     │   ├── mail_entry.dart      # MailEntry (user folder or tag) + MailMatch condition
     │   ├── mail_event.dart      # Sealed class: EmailReceived, LabelAdded, etc.
     │   ├── private_settings.dart# Cross-device settings (signatures, bridges, identities, folders, tags)
+    │   ├── public_settings.dart # PublicSettings: what an account publishes in clear (prefer_nostr)
     │   ├── signature.dart       # Signature, SignatureChoice (new email / reply), SignatureImage
     │   ├── inline_signature.dart# A signature ready to send: cid: HTML + inline image parts
     │   ├── sender_verdict.dart  # SenderVerdict: allow or block
@@ -104,7 +105,7 @@ lib/
     │   ├── watch_manager.dart   # watch() — real-time MailEvent stream
     │   ├── label_manager.dart   # addLabel, removeLabel, broadcast labels
     │   ├── sender_manager.dart  # setSenderVerdicts, allowSender, blockSender: Adds to the senders list
-    │   ├── settings_manager.dart# Private settings CRUD + cache
+    │   ├── settings_manager.dart# Private settings CRUD + cache, public settings read and update
     │   ├── signature_image_manager.dart # Signature images: encrypted Blossom blobs, cid: inlining
     │   ├── draft_manager.dart   # saveDraft, deleteDraft, list and watch drafts (NIP-37)
     │   ├── delivery_manager.dart# watchDelivery, retryDelivery: a sent email through both queues
@@ -132,7 +133,7 @@ lib/
     │   └── bridge_resolver.dart # NIP-05 lookup for bridges & users
     └── utils/
         ├── event_email_parser.dart   # Parses kind 1301 → Email (inline or Blossom)
-        ├── recipient_resolver.dart   # npub / hex / NIP-05 (dostr_nip05, not ndk.nip05) / bridge resolution
+        ├── recipient_resolver.dart   # npub / hex / NIP-05 (dostr_nip05, not ndk.nip05) + prefer_nostr / bridge resolution
         ├── encrypt_blob.dart         # AES-256-GCM encryption
         ├── gift_wrap.dart            # NIP-59 seal, wrap and unwrap with an explicit signer (not ndk.giftWrap)
         ├── forget_gift_wraps.dart    # forgetGiftWraps(): drops the wraps a deletion names from the NDK cache
@@ -272,6 +273,11 @@ await NostrMailClient.create({
 - `fetchPrivateSettings()`: fetch from relays, decrypt, cache
 - `getLocalPrivateSettings()` / `cachedPrivateSettings()`: read local cache (no signer needed)
 - `setPrivateSettings()`, `updatePrivateSettings(...)`: encrypt and publish. Fields this version does not know, top-level or inside a folder/tag entry, are kept on rewrite, as the spec requires
+
+**Public Settings (NIP-78, in clear):**
+- `fetchPublicSettings(pubkey)`: any account's, from its write relays, falling back to the copy in the NDK cache. Throws `NetworkRequiredException` when no relay answered and none is cached.
+- `updatePublicSettings(preferNostr:)`: reads the current settings first, so the fields it does not change are kept.
+- `resolveRecipient(publicSettings: client.fetchPublicSettings)` gives a `NostrRecipient` for a NIP-05 address only when its pubkey set `prefer_nostr`, an `SmtpRecipient` otherwise, a failed settings lookup included. A failed NIP-05 lookup throws. `nip05Overrides` skips the settings: an inbound bridge resolving its own addresses must never send them back over SMTP.
 
 **Backup:**
 - `exportBackup()`: a `MailBackup`, ZIP of the signed events of the NDK cache matching `backupFilters` and the Blossom blobs of the emails and drafts. `missingBlobs` counts blobs neither cached nor downloadable.

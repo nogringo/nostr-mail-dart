@@ -135,6 +135,7 @@ class MockBridge {
         await resolveRecipient(
           to: a.encode(),
           nip05Resolver: nip05Resolver,
+          publicSettings: client.fetchPublicSettings,
           nip05Overrides: nip05Overrides,
         ),
     ];

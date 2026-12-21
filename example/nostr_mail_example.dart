@@ -115,12 +115,14 @@ void main() async {
     body: 'This is a test email sent via Nostr.',
   );
 
-  // Resolve a raw address (npub / NIP-05) into a Recipient, then send. This
-  // throws if a NIP-05 lookup fails, so a Nostr user is never misrouted to a
-  // bridge.
+  // Resolve a raw address (npub / NIP-05) into a Recipient, then send. A NIP-05
+  // address goes over Nostr when its owner asked for it with
+  // `updatePublicSettings(preferNostr: true)`, over SMTP otherwise. This throws
+  // if the NIP-05 lookup fails.
   final alice = await resolveRecipient(
     to: 'alice@nostr.directory',
     nip05Resolver: nip05Resolver,
+    publicSettings: client.fetchPublicSettings,
   );
   await client.send(
     to: [alice],

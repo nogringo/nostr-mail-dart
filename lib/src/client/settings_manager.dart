@@ -11,11 +11,15 @@ import '../exceptions.dart';
 import '../models/mail_entry.dart';
 import '../models/ndk_data_response.dart';
 import '../models/private_settings.dart';
+import '../models/public_settings.dart';
 import '../models/signature.dart';
 import '../storage/settings_repository.dart';
+import 'filters.dart';
 import 'relay_resolver.dart';
+import 'request_auth.dart';
 
-/// Manages NIP-78 private settings (cross-device encrypted sync).
+/// Manages NIP-78 settings: the private ones (cross-device encrypted sync) and
+/// the public ones.
 class SettingsManager {
   final Ndk _ndk;
   final SettingsRepository _repo;
@@ -162,7 +166,7 @@ class SettingsManager {
     }
     if (!account.signer.canSign()) {
       throw NostrMailException(
-        'Cannot access private settings: no signing capability',
+        'Cannot access the settings: no signing capability',
       );
     }
     return account;
@@ -172,6 +176,13 @@ class SettingsManager {
   static bool _supersedes(Nip01Event a, Nip01Event b) =>
       a.createdAt > b.createdAt ||
       (a.createdAt == b.createdAt && a.id.compareTo(b.id) < 0);
+
+  /// Two writes in the same second would tie, and NIP-01 would keep the lowest
+  /// id.
+  static int _createdAfter(Nip01Event? previous) => max(
+    DateTime.now().millisecondsSinceEpoch ~/ 1000,
+    (previous?.createdAt ?? 0) + 1,
+  );
 
   ndk.Filter _filter(String pubkey) =>
       ndk.Filter(kinds: [appSettingsKind], authors: [pubkey], limit: 1)
@@ -220,14 +231,10 @@ class SettingsManager {
       throw NostrMailException('Failed to encrypt private settings');
     }
 
-    // Two writes in the same second would tie, and NIP-01 would keep the lowest id.
-    final previous = _cache[pubkey]?.sourceEvent?.createdAt ?? 0;
-    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-
     final event = Nip01Event(
       pubKey: pubkey,
       kind: appSettingsKind,
-      createdAt: now > previous ? now : previous + 1,
+      createdAt: _createdAfter(_cache[pubkey]?.sourceEvent),
       tags: [
         ['d', privateSettingsDTag],
       ],
@@ -284,6 +291,76 @@ class SettingsManager {
     );
     await setPrivateSettings(updated, pubkey: pubkey);
   }
+
+  // ── Public settings ─────────────────────────────────────────────────────
+
+  Future<PublicSettings?> fetchPublicSettings(String pubkey) async {
+    final filter = publicSettingsFilter(pubkey);
+    final cached = await _ndk.config.cache.loadEvents(
+      pubKeys: filter.authors,
+      kinds: filter.kinds,
+      tags: filter.tags,
+    );
+    // A local write still in the broadcast queue beats older relay copies.
+    var best = cached.fold<Nip01Event?>(null, _latest);
+
+    try {
+      final response = _ndk.requests.query(
+        filter: filter,
+        explicitRelays: await _relays.getWriteRelays(pubkey),
+        auth: authFor(_ndk, pubkey),
+        cacheRead: false,
+      );
+      final events = await response.future;
+      best = events
+          .where((e) => matchesFilter(filter, e))
+          .fold<Nip01Event?>(best, _latest);
+
+      final outcomes = await response.relayOutcomesDone;
+      if (best == null &&
+          !outcomes.values.any((o) => o.status == RelayRequestStatus.eose)) {
+        throw NetworkRequiredException('public-settings', 'no relay answered');
+      }
+    } on NetworkRequiredException {
+      if (best == null) rethrow;
+    }
+
+    return best == null
+        ? null
+        : PublicSettings.fromJson(best.content, sourceEvent: best);
+  }
+
+  Future<void> updatePublicSettings({bool? preferNostr, String? pubkey}) async {
+    final account = _signingAccount(pubkey);
+    pubkey = account.pubkey;
+
+    final current = await fetchPublicSettings(pubkey);
+    final updated = (current ?? PublicSettings()).copyWith(
+      preferNostr: preferNostr,
+    );
+
+    final signed = await account.signer.sign(
+      Nip01Event(
+        pubKey: pubkey,
+        kind: appSettingsKind,
+        createdAt: _createdAfter(current?.sourceEvent),
+        tags: [
+          ['d', publicSettingsDTag],
+        ],
+        content: updated.toJson(),
+      ),
+    );
+    await _ndk.config.cache.saveEvent(signed);
+
+    await _broadcastQueue.broadcast(
+      signed,
+      relaySet: _relays.writeRelaySet(pubkey),
+      pubkey: pubkey,
+    );
+  }
+
+  static Nip01Event _latest(Nip01Event? best, Nip01Event event) =>
+      best == null || _supersedes(event, best) ? event : best;
 
   // ── User folders and tags ───────────────────────────────────────────────
 

@@ -47,6 +47,11 @@ Filter settingsFilter(String pubkey) =>
     Filter(kinds: [appSettingsKind], authors: [pubkey])
       ..setTag('d', [privateSettingsDTag]);
 
+/// Filter for the public settings of any account (kind 30078).
+Filter publicSettingsFilter(String pubkey) =>
+    Filter(kinds: [appSettingsKind], authors: [pubkey])
+      ..setTag('d', [publicSettingsDTag]);
+
 /// Filter for the account's email drafts (kind 31234 with `k` 1301).
 Filter draftFilter(String pubkey) =>
     Filter(kinds: [draftWrapKind], authors: [pubkey])

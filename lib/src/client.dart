@@ -44,6 +44,7 @@ import 'models/mail_event.dart';
 import 'models/ndk_data_response.dart';
 import 'models/paginated_result.dart';
 import 'models/private_settings.dart';
+import 'models/public_settings.dart';
 import 'models/recipient.dart';
 import 'models/scheduled_email.dart';
 import 'models/sender_verdict.dart';
@@ -1491,6 +1492,24 @@ class NostrMailClient {
     clearTags: clearTags,
     pubkey: pubkey,
   );
+
+  // ── Public Settings ─────────────────────────────────────────────────────
+
+  /// What [pubkey], any account, publishes for others to read. Null when it
+  /// publishes nothing. When no relay answers, the copy kept from an earlier
+  /// lookup, else throws [NetworkRequiredException].
+  Future<PublicSettings?> fetchPublicSettings(String pubkey) =>
+      _settings.fetchPublicSettings(pubkey);
+
+  /// Publishes the given fields and keeps the others as they are. It reads the
+  /// current settings first, so it throws like [fetchPublicSettings] rather
+  /// than erase what it could not read. [pubkey] defaults to the logged
+  /// account.
+  ///
+  /// [preferNostr] asks to receive over Nostr the emails sent to the NIP-05
+  /// addresses of the account, see [resolveRecipient].
+  Future<void> updatePublicSettings({bool? preferNostr, String? pubkey}) =>
+      _settings.updatePublicSettings(preferNostr: preferNostr, pubkey: pubkey);
 
   // ── Signatures ──────────────────────────────────────────────────────────
   //

@@ -102,16 +102,23 @@ Note that a `SembastCacheManager` given to ndk holds every raw event in memory t
 ### Send an email
 
 ```dart
-// Send to a Nostr user (npub, hex pubkey, or NIP-05)
+// Turn an address (npub, hex pubkey, or user@example.com) into a recipient.
+// One found through NIP-05 goes over Nostr when its owner asked for it with
+// `updatePublicSettings(preferNostr: true)`, over SMTP otherwise.
+final recipient = await resolveRecipient(
+  to: 'user@example.com',
+  nip05Resolver: nip05Resolver,
+  publicSettings: client.fetchPublicSettings,
+);
 await client.send(
-  to: 'npub1xyz...', // or 'user@example.com' for NIP-05
+  to: [recipient],
   subject: 'Hello from Nostr!',
   body: 'This is a test email sent over Nostr.',
 );
 
 // Send to a legacy email (routed via bridge)
 await client.send(
-  to: 'someone@gmail.com',
+  to: [SmtpRecipient('someone@gmail.com')],
   subject: 'Hello!',
   body: 'This email will be delivered via SMTP bridge.',
 );

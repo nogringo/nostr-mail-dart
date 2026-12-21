@@ -188,6 +188,9 @@ void main() {
       return nip05;
     }
 
+    Future<PublicSettings?> noSettings(String pubkey) =>
+        throw StateError('no settings lookup expected');
+
     late Nip05Resolver offline;
 
     setUp(() {
@@ -201,6 +204,7 @@ void main() {
         final result = await resolveRecipient(
           to: '$npub@example.com',
           nip05Resolver: offline,
+          publicSettings: noSettings,
         );
         expect((result as NostrRecipient).pubkey, keyPair.publicKey);
       });
@@ -209,12 +213,17 @@ void main() {
         final result = await resolveRecipient(
           to: '$npub@nostr',
           nip05Resolver: offline,
+          publicSettings: noSettings,
         );
         expect((result as NostrRecipient).pubkey, keyPair.publicKey);
       });
 
       test('npub', () async {
-        final result = await resolveRecipient(to: npub, nip05Resolver: offline);
+        final result = await resolveRecipient(
+          to: npub,
+          nip05Resolver: offline,
+          publicSettings: noSettings,
+        );
         expect((result as NostrRecipient).pubkey, keyPair.publicKey);
       });
 
@@ -222,6 +231,7 @@ void main() {
         final result = await resolveRecipient(
           to: keyPair.publicKey,
           nip05Resolver: offline,
+          publicSettings: noSettings,
         );
         expect((result as NostrRecipient).pubkey, keyPair.publicKey);
       });
@@ -230,6 +240,7 @@ void main() {
         final result = await resolveRecipient(
           to: 'russell@uid.ovh',
           nip05Resolver: offline,
+          publicSettings: noSettings,
           nip05Overrides: {'russell@uid.ovh': nip05Pubkey},
         );
         expect((result as NostrRecipient).pubkey, nip05Pubkey);
@@ -241,6 +252,7 @@ void main() {
         final result = await resolveRecipient(
           to: 'Bob <$npub@example.com>',
           nip05Resolver: offline,
+          publicSettings: noSettings,
         );
         expect((result as NostrRecipient).pubkey, keyPair.publicKey);
       });
@@ -249,6 +261,7 @@ void main() {
         final result = await resolveRecipient(
           to: 'Bob <$npub@nostr>',
           nip05Resolver: offline,
+          publicSettings: noSettings,
         );
         expect((result as NostrRecipient).pubkey, keyPair.publicKey);
       });
@@ -257,6 +270,7 @@ void main() {
         final result = await resolveRecipient(
           to: 'Bob <russell@uid.ovh>',
           nip05Resolver: offline,
+          publicSettings: noSettings,
           nip05Overrides: {'russell@uid.ovh': nip05Pubkey},
         );
         expect((result as NostrRecipient).pubkey, nip05Pubkey);
@@ -264,21 +278,59 @@ void main() {
     });
 
     group('legacy classification', () {
-      test('NIP-05 found resolves to a NostrRecipient', () async {
-        final result = await resolveRecipient(
-          to: 'alice@example.com',
-          nip05Resolver: nip05Answering(
-            (identifier) => _nip05(nip05Pubkey, identifier),
-          ),
+      Future<Recipient> resolveAlice(
+        Future<PublicSettings?> Function(String pubkey) publicSettings,
+      ) => resolveRecipient(
+        to: 'Alice <alice@example.com>',
+        nip05Resolver: nip05Answering(
+          (identifier) => _nip05(nip05Pubkey, identifier),
+        ),
+        publicSettings: publicSettings,
+      );
+
+      test(
+        'NIP-05 found with prefer_nostr resolves to a NostrRecipient',
+        () async {
+          final asked = <String>[];
+          final result = await resolveAlice((pubkey) async {
+            asked.add(pubkey);
+            return PublicSettings(preferNostr: true);
+          });
+          expect((result as NostrRecipient).pubkey, nip05Pubkey);
+          expect(result.mailAddress.email, 'alice@example.com');
+          expect(asked, [nip05Pubkey]);
+        },
+      );
+
+      for (final (name, settings) in [
+        ('no public settings', null),
+        ('public settings without prefer_nostr', PublicSettings()),
+        ('prefer_nostr false', PublicSettings(preferNostr: false)),
+        (
+          'a prefer_nostr that is not a boolean',
+          PublicSettings.fromJson('{"prefer_nostr": "true"}'),
+        ),
+        ('unreadable settings', PublicSettings.fromJson('not json')),
+      ]) {
+        test('NIP-05 found with $name resolves to an SmtpRecipient', () async {
+          final result = await resolveAlice((_) async => settings);
+          expect((result as SmtpRecipient).email, 'alice@example.com');
+        });
+      }
+
+      test('a failed settings lookup counts as no prefer_nostr', () async {
+        final result = await resolveAlice(
+          (_) async =>
+              throw NetworkRequiredException('public-settings', 'offline'),
         );
-        expect(result, isA<NostrRecipient>());
-        expect((result as NostrRecipient).pubkey, nip05Pubkey);
+        expect((result as SmtpRecipient).email, 'alice@example.com');
       });
 
       test('NIP-05 not found resolves to an SmtpRecipient', () async {
         final result = await resolveRecipient(
           to: 'bob@example.com',
           nip05Resolver: nip05Answering((_) => null),
+          publicSettings: noSettings,
         );
         expect(result, isA<SmtpRecipient>());
         expect((result as SmtpRecipient).email, 'bob@example.com');
@@ -289,6 +341,7 @@ void main() {
           resolveRecipient(
             to: 'bob@example.com',
             nip05Resolver: nip05Answering((_) => throw Exception('offline')),
+            publicSettings: noSettings,
           ),
           throwsA(isA<NostrMailException>()),
         );
@@ -301,6 +354,7 @@ void main() {
             nip05Resolver: nip05Answering(
               (_) => throw const FormatException('bad json'),
             ),
+            publicSettings: noSettings,
           ),
           throwsA(isA<NostrMailException>()),
         );

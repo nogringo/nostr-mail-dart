@@ -1,3 +1,25 @@
+## 11.0.0
+
+Sends to a NIP-05 address over Nostr only when its owner asked for it, with the `prefer_nostr` public setting of [Nostr Mail Settings](https://github.com/nogringo/protocols/blob/main/nostr-mail-settings.md#transport-preference).
+
+### Upgrading
+
+- Pass `publicSettings: client.fetchPublicSettings` to `resolveRecipient`.
+- Let your users turn `prefer_nostr` on with `updatePublicSettings(preferNostr: true)`: until its owner does, an address resolves to an `SmtpRecipient`.
+
+### Breaking
+
+- **`resolveRecipient` requires `publicSettings`**, which reads the public settings of a pubkey.
+
+### Added
+
+- **`fetchPublicSettings(pubkey)` reads the public settings of any account** from its NIP-65 write relays, as a `PublicSettings`. When no relay answers it gives the copy kept from an earlier lookup, else throws `NetworkRequiredException`.
+- **`updatePublicSettings(preferNostr:)` publishes those of the account**, keeping the fields other clients wrote.
+
+### Fixed
+
+- **An email to someone whose NIP-05 address is also their regular mailbox went out as a gift wrap they might never read.** `resolveRecipient` returned a `NostrRecipient` for any address found through NIP-05. It now does so only when the pubkey published `prefer_nostr`, and returns an `SmtpRecipient` otherwise, also when its settings cannot be read. A failed NIP-05 lookup still throws, and an npub, a hex pubkey or an address of `nip05Overrides` is still a `NostrRecipient` without any lookup.
+
 ## 10.1.0
 
 ### Added
