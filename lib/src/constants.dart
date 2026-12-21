@@ -56,6 +56,9 @@ const listRemoveKind = 1991;
 /// Address book contact kind (nostr_address_book)
 const contactKind = 38522;
 
+/// Generic list kind, each list named by its `d` tag (Generic Lists)
+const genericListKind = 36205;
+
 /// Label namespace for mail-related labels
 const labelNamespace = 'mail';
 
@@ -121,3 +124,6 @@ const privateSettingsDTag = 'nostr-mail/settings/private';
 
 /// D-tag of the append-only list holding the sender verdicts
 const sendersListDTag = 'nostr-mail/senders';
+
+/// D-tag of the generic list of the account's Scheduler DVMs
+const schedulerDvmsListDTag = 'scheduler-dvms';

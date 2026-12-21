@@ -75,6 +75,12 @@ Filter metadataFilter(String pubkey) => Filter(
 Filter contactFilter(String pubkey) =>
     Filter(kinds: [contactKind], authors: [pubkey]);
 
+/// Filter for the account's Scheduler DVM list (kind 36205, `d`
+/// `scheduler-dvms`).
+Filter schedulerDvmsFilter(String pubkey) =>
+    Filter(kinds: [genericListKind], authors: [pubkey])
+      ..setTag('d', [schedulerDvmsListDTag]);
+
 /// The filters whose matching events make up a backup of [pubkey].
 List<Filter> backupFilters(String pubkey) => [
   emailFilter(pubkey),
@@ -86,6 +92,7 @@ List<Filter> backupFilters(String pubkey) => [
   settingsFilter(pubkey),
   draftFilter(pubkey),
   contactFilter(pubkey),
+  schedulerDvmsFilter(pubkey),
   metadataFilter(pubkey),
 ];
 

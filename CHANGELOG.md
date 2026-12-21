@@ -19,6 +19,7 @@ Sends to a NIP-05 address over Nostr only when its owner asked for it, with the 
 ### Fixed
 
 - **An email to someone whose NIP-05 address is also their regular mailbox went out as a gift wrap they might never read.** `resolveRecipient` returned a `NostrRecipient` for any address found through NIP-05. It now does so only when the pubkey published `prefer_nostr`, and returns an `SmtpRecipient` otherwise, also when its settings cannot be read. A failed NIP-05 lookup still throws, and an npub, a hex pubkey or an address of `nip05Overrides` is still a `NostrRecipient` without any lookup.
+- **An account restored from a backup went back to the default scheduler DVM when its relays no longer held its DVM list.** `exportBackup` left out the `scheduler-dvms` generic list (kind 36205) of [Scheduler DVM](https://openspecs.uid.ovh/spec/npub1kg4sdvz3l4fr99n2jdz2vdxe2mpacva87hkdetv76ywacsfq5leqquw5te/scheduler-dvm#6-users-dvm-list). A backup now carries it and `restoreBackup` puts it back in the NDK cache. `genericListKind` and `schedulerDvmsListDTag` name it.
 
 ## 10.1.0
 

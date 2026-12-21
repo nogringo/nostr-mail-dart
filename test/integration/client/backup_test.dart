@@ -168,6 +168,38 @@ void main() {
       );
     });
 
+    test('brings back the scheduler DVM list', () async {
+      Future<Nip01Event> genericList(String name) async {
+        final event = await owner.ndk.accounts.sign(
+          Nip01Event(
+            pubKey: owner.keyPair.publicKey,
+            kind: genericListKind,
+            tags: [
+              ['d', name],
+            ],
+            content: '',
+          ),
+        );
+        await owner.ndk.config.cache.saveEvent(event);
+        return event;
+      }
+
+      final dvms = await genericList(schedulerDvmsListDTag);
+      final other = await genericList('trusted-domains');
+      final backup = await owner.client.exportBackup();
+
+      final device = await TestUser(
+        'backup_owner_device',
+        keyPair: owner.keyPair,
+      ).create();
+      addTearDown(device.destroy);
+      await device.client.restoreBackup(backup.bytes);
+
+      final cache = device.ndk.config.cache;
+      expect(await cache.loadEvent(dvms.id), isNotNull);
+      expect(await cache.loadEvent(other.id), isNull);
+    });
+
     test('drops forged events and blobs', () async {
       final archive = ZipDecoder().decodeBytes(
         (await owner.client.exportBackup()).bytes,
