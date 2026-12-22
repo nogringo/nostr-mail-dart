@@ -271,6 +271,7 @@ class ScheduleManager {
       attachmentNames: attachmentNames(message),
       status: status,
       statusMessage: statusMessage(package.jobs, status),
+      dvms: dvmsOf(package.jobs),
       createdAt: DateTime.fromMillisecondsSinceEpoch(package.createdAt * 1000),
     );
   }
@@ -303,6 +304,30 @@ class ScheduleManager {
     if (any(JobStatus.published)) return ScheduledEmailStatus.sending;
     if (any(JobStatus.pending)) return ScheduledEmailStatus.pending;
     return ScheduledEmailStatus.scheduled;
+  }
+
+  /// The DVMs of [jobs], each with the status of its own requests.
+  static List<ScheduledEmailDvm> dvmsOf(Iterable<ScheduledJob> jobs) {
+    final requestsByDvm = <String, List<ScheduledJobRequest>>{};
+    for (final request in jobs.expand((job) => job.requests)) {
+      (requestsByDvm[request.dvmPubkey] ??= []).add(request);
+    }
+    return [
+      for (final MapEntry(key: pubkey, value: requests)
+          in requestsByDvm.entries)
+        ScheduledEmailDvm(
+          pubkey: pubkey,
+          status: aggregateStatus(requests.map((r) => r.status)),
+          lastFeedbackAt: _lastFeedbackAt(requests),
+        ),
+    ];
+  }
+
+  static DateTime? _lastFeedbackAt(Iterable<ScheduledJobRequest> requests) {
+    final times = requests.map((r) => r.feedbackAt).nonNulls;
+    if (times.isEmpty) return null;
+    final latest = times.reduce((a, b) => a > b ? a : b);
+    return DateTime.fromMillisecondsSinceEpoch(latest * 1000);
   }
 
   /// First non-empty DVM message among the [jobs] that account for [status].

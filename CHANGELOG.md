@@ -2,6 +2,7 @@
 
 ### Added
 
+- **`ScheduledEmail.dvms` tells where each DVM of a scheduled email stands**, as a `ScheduledEmailDvm` with its `status`, `lastFeedbackAt` and `hasAnswered`. `ScheduledEmail.status` follows the most advanced DVM, so one that never answers did not show.
 - **`resolveRecipient` takes `receivesEmail`**, which tells whether a domain receives email. By default it is the new `domainReceivesEmail`, which asks `defaultDohServer` (Cloudflare) for the MX records of the domain of an address found through NIP-05. Pass your own to use another DNS-over-HTTPS server, as in `(domain) => domainReceivesEmail(domain, dohServer: url)`, or answers you already keep.
 
 ### Fixed

@@ -27,7 +27,7 @@ export 'src/models/public_settings.dart' show PublicSettings;
 export 'src/models/recipient.dart'
     show Recipient, NostrRecipient, SmtpRecipient;
 export 'src/models/scheduled_email.dart'
-    show ScheduledEmail, ScheduledEmailStatus;
+    show ScheduledEmail, ScheduledEmailDvm, ScheduledEmailStatus;
 export 'src/models/sender_verdict.dart';
 export 'src/models/signature.dart';
 export 'src/services/email_parser.dart' show EmailParser;

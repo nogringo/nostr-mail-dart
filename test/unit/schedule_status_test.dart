@@ -174,4 +174,72 @@ void main() {
       );
     });
   });
+
+  group('ScheduleManager.dvmsOf', () {
+    ScheduledJob job(String id, List<ScheduledJobRequest> requests) {
+      return ScheduledJob(
+        pubkey: 'client',
+        jobId: id,
+        scheduleAt: 0,
+        targetEvent: Nip01Event(
+          pubKey: 'client',
+          kind: 1,
+          tags: [],
+          content: '',
+        ),
+        targetRelays: const [],
+        requests: requests,
+        createdAt: 0,
+        updatedAt: 0,
+      );
+    }
+
+    ScheduledJobRequest request(
+      String dvm,
+      JobStatus status, {
+      int? feedbackAt,
+    }) {
+      return ScheduledJobRequest(
+        dvmPubkey: dvm,
+        requestEventId: '$dvm request',
+        status: status,
+        feedbackAt: feedbackAt,
+        updatedAt: 0,
+      );
+    }
+
+    test('keeps a silent DVM apart from the one that published', () {
+      final dvms = ScheduleManager.dvmsOf([
+        job('one', [
+          request('alive', JobStatus.published, feedbackAt: 20),
+          request('silent', JobStatus.pending),
+        ]),
+        job('two', [
+          request('alive', JobStatus.published, feedbackAt: 10),
+          request('silent', JobStatus.pending),
+        ]),
+      ]);
+
+      expect(dvms.map((d) => d.pubkey), ['alive', 'silent']);
+      expect(dvms.first.status, ScheduledEmailStatus.published);
+      expect(dvms.first.hasAnswered, isTrue);
+      expect(
+        dvms.first.lastFeedbackAt,
+        DateTime.fromMillisecondsSinceEpoch(20000),
+      );
+      expect(dvms.last.status, ScheduledEmailStatus.pending);
+      expect(dvms.last.hasAnswered, isFalse);
+      expect(dvms.last.lastFeedbackAt, isNull);
+    });
+
+    test('a DVM that answered for some jobs only has answered', () {
+      final dvm = ScheduleManager.dvmsOf([
+        job('one', [request('dvm', JobStatus.scheduled, feedbackAt: 10)]),
+        job('two', [request('dvm', JobStatus.pending)]),
+      ]).single;
+
+      expect(dvm.status, ScheduledEmailStatus.pending);
+      expect(dvm.hasAnswered, isTrue);
+    });
+  });
 }

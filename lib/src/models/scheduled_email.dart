@@ -22,6 +22,28 @@ enum ScheduledEmailStatus {
   error,
 }
 
+/// Where one of the DVMs of a [ScheduledEmail] stands with it.
+class ScheduledEmailDvm {
+  final String pubkey;
+
+  /// Aggregate status across the jobs of the email, for this DVM alone.
+  final ScheduledEmailStatus status;
+
+  /// When the DVM sent its latest feedback on the email, null when none is
+  /// known.
+  final DateTime? lastFeedbackAt;
+
+  const ScheduledEmailDvm({
+    required this.pubkey,
+    required this.status,
+    this.lastFeedbackAt,
+  });
+
+  /// Whether the DVM sent any feedback on the email.
+  bool get hasAnswered =>
+      lastFeedbackAt != null || status != ScheduledEmailStatus.pending;
+}
+
 /// An email queued for future delivery through a Scheduler DVM.
 ///
 /// Backed by a scheduled package (one DVM job per outgoing event). This is not a
@@ -53,6 +75,10 @@ class ScheduledEmail {
   /// failed or was rejected.
   final String? statusMessage;
 
+  /// Each DVM asked to send the email. [status] follows the most advanced one,
+  /// so a DVM that never answers only shows here.
+  final List<ScheduledEmailDvm> dvms;
+
   /// When the schedule was created locally.
   final DateTime createdAt;
 
@@ -69,6 +95,7 @@ class ScheduledEmail {
     required this.attachmentNames,
     required this.status,
     this.statusMessage,
+    this.dvms = const [],
     required this.createdAt,
   });
 
