@@ -127,3 +127,6 @@ const sendersListDTag = 'nostr-mail/senders';
 
 /// D-tag of the generic list of the account's Scheduler DVMs
 const schedulerDvmsListDTag = 'scheduler-dvms';
+
+/// DNS-over-HTTPS server asked for the MX records of a domain.
+const defaultDohServer = 'https://cloudflare-dns.com/dns-query';

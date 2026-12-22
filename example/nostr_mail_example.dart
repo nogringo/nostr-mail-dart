@@ -116,9 +116,9 @@ void main() async {
   );
 
   // Resolve a raw address (npub / NIP-05) into a Recipient, then send. A NIP-05
-  // address goes over Nostr when its owner asked for it with
-  // `updatePublicSettings(preferNostr: true)`, over SMTP otherwise. This throws
-  // if the NIP-05 lookup fails.
+  // address goes over Nostr when its domain receives no email or its owner asked
+  // for it with `updatePublicSettings(preferNostr: true)`, over SMTP otherwise.
+  // This throws if the NIP-05 lookup fails.
   final alice = await resolveRecipient(
     to: 'alice@nostr.directory',
     nip05Resolver: nip05Resolver,

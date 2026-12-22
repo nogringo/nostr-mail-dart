@@ -5,6 +5,7 @@ import 'package:enough_mail_plus/enough_mail.dart';
 import '../exceptions.dart';
 import '../models/public_settings.dart';
 import '../models/recipient.dart';
+import 'mail_domain.dart';
 
 /// Classify a recipient address into an explicit [Recipient].
 ///
@@ -13,6 +14,7 @@ import '../models/recipient.dart';
 ///
 /// - npub / hex / `npub@domain` -> [NostrRecipient] (no network)
 /// - `user@domain`:
+///   - NIP-05 found, and `domain` receives no email -> [NostrRecipient]
 ///   - NIP-05 found, and its pubkey set `prefer_nostr` -> [NostrRecipient]
 ///   - NIP-05 found without `prefer_nostr`, or whose settings could not be
 ///     read -> [SmtpRecipient]: the address may be a regular mailbox
@@ -21,14 +23,17 @@ import '../models/recipient.dart';
 ///     guessing a transport
 ///
 /// [publicSettings] reads the settings of a pubkey, as
-/// `NostrMailClient.fetchPublicSettings` does. An address of [nip05Overrides]
-/// is a [NostrRecipient] without looking them up.
+/// `NostrMailClient.fetchPublicSettings` does. [receivesEmail] tells whether a
+/// domain receives email, by default from its MX records; a lookup that throws
+/// counts as yes. An address of [nip05Overrides] is a [NostrRecipient] without
+/// any of these lookups.
 ///
 /// See [Transport Preference](https://github.com/nogringo/protocols/blob/main/nostr-mail-settings.md#transport-preference).
 Future<Recipient> resolveRecipient({
   required String to,
   required Nip05Resolver nip05Resolver,
   required Future<PublicSettings?> Function(String pubkey) publicSettings,
+  Future<bool> Function(String domain) receivesEmail = domainReceivesEmail,
   Map<String, String>? nip05Overrides,
 }) async {
   // Accept formatted addresses ("Name" <address>); fall back to the raw value.
@@ -71,7 +76,8 @@ Future<Recipient> resolveRecipient({
     final result = await nip05Resolver.resolve(toAddress);
     return switch (result) {
       Nip05Found(:final data) =>
-        await _prefersNostr(data.pubkey, publicSettings)
+        !await _mayReceiveEmail(toAddress, receivesEmail) ||
+                await _prefersNostr(data.pubkey, publicSettings)
             ? NostrRecipient(pubkey: data.pubkey, mailAddress: mailAddress)
             : SmtpRecipient.fromMailAddress(mailAddress),
       Nip05NotFound() => SmtpRecipient.fromMailAddress(mailAddress),
@@ -83,6 +89,17 @@ Future<Recipient> resolveRecipient({
   }
 
   throw RecipientResolutionException(to);
+}
+
+Future<bool> _mayReceiveEmail(
+  String address,
+  Future<bool> Function(String domain) receivesEmail,
+) async {
+  try {
+    return await receivesEmail(address.split('@').last.toLowerCase());
+  } on Exception {
+    return true;
+  }
 }
 
 Future<bool> _prefersNostr(

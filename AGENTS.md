@@ -145,6 +145,7 @@ lib/
         ├── mime_message_cleaner.dart # removeBccHeaders()
         ├── senders_list.dart         # Senders list entries, read and written
         ├── rumor_mime_text.dart      # MIME text of a kind 1301 rumor, inline or from Blossom
+        ├── mail_domain.dart         # domainReceivesEmail(), MX lookup over DNS-over-HTTPS
         ├── email_mime_text.dart      # Original MIME of a stored email, from its rumor or Blossom blob
         ├── mbox.dart                 # mboxEntry(), one mboxrd message
         ├── attachment_names.dart     # File names of a MimeMessage's attachments
@@ -277,7 +278,7 @@ await NostrMailClient.create({
 **Public Settings (NIP-78, in clear):**
 - `fetchPublicSettings(pubkey)`: any account's, from its write relays, falling back to the copy in the NDK cache. Throws `NetworkRequiredException` when no relay answered and none is cached.
 - `updatePublicSettings(preferNostr:)`: reads the current settings first, so the fields it does not change are kept.
-- `resolveRecipient(publicSettings: client.fetchPublicSettings)` gives a `NostrRecipient` for a NIP-05 address only when its pubkey set `prefer_nostr`, an `SmtpRecipient` otherwise, a failed settings lookup included. A failed NIP-05 lookup throws. `nip05Overrides` skips the settings: an inbound bridge resolving its own addresses must never send them back over SMTP.
+- `resolveRecipient(publicSettings: client.fetchPublicSettings)` gives a `NostrRecipient` for a NIP-05 address only when its domain receives no email (no MX record, or a null MX) or its pubkey set `prefer_nostr`, an `SmtpRecipient` otherwise, a failed settings lookup included. The MX lookup comes first, through `receivesEmail` (`domainReceivesEmail` on `defaultDohServer` unless the app passes its own), and a failed one counts as receiving email. Tests pass their own `receivesEmail` to stay offline. A failed NIP-05 lookup throws. `nip05Overrides` skips both lookups: an inbound bridge resolving its own addresses must never send them back over SMTP.
 
 **Backup:**
 - `exportBackup()`: a `MailBackup`, ZIP of the signed events of the NDK cache matching `backupFilters` and the Blossom blobs of the emails and drafts. `missingBlobs` counts blobs neither cached nor downloadable.

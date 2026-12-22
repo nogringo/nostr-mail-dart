@@ -35,4 +35,5 @@ export 'src/utils/recipient_resolver.dart' show resolveRecipient;
 export 'src/storage/database.dart' show NostrMailDatabase;
 export 'src/utils/event_email_parser.dart' show parseEmailEvent;
 export 'src/utils/html_to_text.dart' show htmlToText;
+export 'src/utils/mail_domain.dart' show domainReceivesEmail;
 export 'src/exceptions.dart';

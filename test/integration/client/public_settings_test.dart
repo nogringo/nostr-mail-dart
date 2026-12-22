@@ -108,6 +108,7 @@ void main() {
       to: 'bob@example.com',
       nip05Resolver: nip05,
       publicSettings: sender.client.fetchPublicSettings,
+      receivesEmail: (_) async => true,
     );
   }
 

@@ -279,14 +279,46 @@ void main() {
 
     group('legacy classification', () {
       Future<Recipient> resolveAlice(
-        Future<PublicSettings?> Function(String pubkey) publicSettings,
-      ) => resolveRecipient(
+        Future<PublicSettings?> Function(String pubkey) publicSettings, {
+        Future<bool> Function(String domain)? receivesEmail,
+      }) => resolveRecipient(
         to: 'Alice <alice@example.com>',
         nip05Resolver: nip05Answering(
           (identifier) => _nip05(nip05Pubkey, identifier),
         ),
         publicSettings: publicSettings,
+        receivesEmail: receivesEmail ?? (_) async => true,
       );
+
+      test('NIP-05 found on a domain without email resolves to a '
+          'NostrRecipient, settings unread', () async {
+        final asked = <String>[];
+        final result = await resolveAlice(
+          noSettings,
+          receivesEmail: (domain) async {
+            asked.add(domain);
+            return false;
+          },
+        );
+        expect((result as NostrRecipient).pubkey, nip05Pubkey);
+        expect(asked, ['example.com']);
+      });
+
+      test('a failed MX lookup leaves the choice to prefer_nostr', () async {
+        Future<bool> failing(String domain) async =>
+            throw NetworkRequiredException('mx', 'offline');
+        expect(
+          await resolveAlice((_) async => null, receivesEmail: failing),
+          isA<SmtpRecipient>(),
+        );
+        expect(
+          await resolveAlice(
+            (_) async => PublicSettings(preferNostr: true),
+            receivesEmail: failing,
+          ),
+          isA<NostrRecipient>(),
+        );
+      });
 
       test(
         'NIP-05 found with prefer_nostr resolves to a NostrRecipient',

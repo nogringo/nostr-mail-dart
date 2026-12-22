@@ -103,8 +103,10 @@ Note that a `SembastCacheManager` given to ndk holds every raw event in memory t
 
 ```dart
 // Turn an address (npub, hex pubkey, or user@example.com) into a recipient.
-// One found through NIP-05 goes over Nostr when its owner asked for it with
-// `updatePublicSettings(preferNostr: true)`, over SMTP otherwise.
+// One found through NIP-05 goes over Nostr when its domain receives no email or
+// its owner asked for it with `updatePublicSettings(preferNostr: true)`, over
+// SMTP otherwise. The MX records are looked up on `defaultDohServer`: pass
+// `receivesEmail` to use another server or your own cache.
 final recipient = await resolveRecipient(
   to: 'user@example.com',
   nip05Resolver: nip05Resolver,

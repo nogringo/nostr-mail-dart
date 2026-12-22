@@ -1,3 +1,13 @@
+## Unreleased
+
+### Added
+
+- **`resolveRecipient` takes `receivesEmail`**, which tells whether a domain receives email. By default it is the new `domainReceivesEmail`, which asks `defaultDohServer` (Cloudflare) for the MX records of the domain of an address found through NIP-05. Pass your own to use another DNS-over-HTTPS server, as in `(domain) => domainReceivesEmail(domain, dohServer: url)`, or answers you already keep.
+
+### Fixed
+
+- **An email to a NIP-05 address that is not a mailbox bounced**, since 11.0.0, unless its owner had published `prefer_nostr`. `resolveRecipient` now returns a `NostrRecipient` when the domain has no MX record or a null MX, without reading the public settings, as [Transport Preference](https://github.com/nogringo/protocols/blob/main/nostr-mail-settings.md#transport-preference) now asks. When the MX lookup fails, `prefer_nostr` decides as before.
+
 ## 11.0.0
 
 Sends to a NIP-05 address over Nostr only when its owner asked for it, with the `prefer_nostr` public setting of [Nostr Mail Settings](https://github.com/nogringo/protocols/blob/main/nostr-mail-settings.md#transport-preference).
