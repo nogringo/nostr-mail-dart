@@ -14,7 +14,7 @@ void main() async {
   // Initialize Sembast database (use sembast_io for file-based storage)
   final db = await databaseFactoryMemory.openDatabase('nostr_mail.db');
 
-  // Initialize NDK with your keys
+  // Initialize NDK with your account
   final ndk = Ndk(
     NdkConfig(
       bootstrapRelays: ['wss://relay.damus.io', 'wss://relay.primal.net'],
@@ -23,11 +23,11 @@ void main() async {
     ),
   );
 
-  final keyPair = Bip340.generatePrivateKey();
-  ndk.accounts.loginPrivateKey(
-    pubkey: keyPair.publicKey,
-    privkey: keyPair.privateKey!,
-  );
+  // Use an account that already publishes its relay lists: with a key generated
+  // here, every `send` would throw `UnreachableRecipientsException`.
+  const privateKey = '<your-hex-private-key>';
+  final pubkey = Bip340.getPublicKey(privateKey);
+  ndk.accounts.loginPrivateKey(pubkey: pubkey, privkey: privateKey);
 
   // Local store for large-email blobs while they are uploading to Blossom.
   // On web use `idbFactoryBrowser`; on native use `idbFactorySembastIo` so
@@ -132,10 +132,7 @@ void main() async {
 
   // Send to a legacy email, relayed through your own SMTP bridge.
   await client.send(
-    from: MailAddress(
-      null,
-      '${Npub(keyPair.publicKey).encode()}@bridge.example',
-    ),
+    from: MailAddress(null, '${Npub(pubkey).encode()}@bridge.example'),
     to: [SmtpRecipient('bob@gmail.com')],
     subject: 'Hello from Nostr!',
     body: 'This email was sent via the Nostr bridge.',

@@ -30,9 +30,13 @@ A Dart SDK for sending and receiving emails over the Nostr protocol using NIP-59
 ```dart
 import 'dart:io';
 
+import 'package:blossom_cache/blossom_cache.dart';
+import 'package:dostr_nip05/dostr_nip05.dart';
 import 'package:drift/native.dart';
-import 'package:nostr_mail/nostr_mail.dart';
+import 'package:idb_shim/idb_io.dart';
 import 'package:ndk/ndk.dart';
+import 'package:ndk/shared/nips/nip01/bip340.dart';
+import 'package:nostr_mail/nostr_mail.dart';
 import 'package:sembast/sembast_io.dart' hide Filter;
 import 'package:sync_engine_shim_for_ndk/sync_engine_shim_for_ndk.dart';
 
@@ -43,10 +47,13 @@ final ndk = Ndk(NdkConfig(
   cache: MemCacheManager(),
   eventVerifier: Bip340EventVerifier(),
 ));
-final keyPair = Bip340.generatePrivateKey();
+
+// Use an account that already publishes its relay lists: with a key generated
+// here, every `send` would throw `UnreachableRecipientsException`.
+const privateKey = '<your-hex-private-key>';
 ndk.accounts.loginPrivateKey(
-  pubkey: keyPair.publicKey,
-  privkey: keyPair.privateKey!,
+  pubkey: Bip340.getPublicKey(privateKey),
+  privkey: privateKey,
 );
 
 // The mail store. Yours to close, after `client.dispose()`.
@@ -69,6 +76,10 @@ final syncEngine = SyncEngine(
   discoveryRelays: defaultIndexerRelays,
 );
 
+// Looks NIP-05 addresses up. Shared with the client so both use one cache, and
+// yours to close, after `client.dispose()`.
+final nip05Resolver = Nip05Resolver();
+
 // Create the client. The logged account must have a NIP-65 (kind 10002) on
 // the indexers: its other relay lists are found through it.
 final client = await NostrMailClient.create(
@@ -77,6 +88,7 @@ final client = await NostrMailClient.create(
   db: db,
   blossomCache: blossomCache,
   syncEngine: syncEngine,
+  nip05Resolver: nip05Resolver,
 );
 ```
 
@@ -137,7 +149,7 @@ await client.send(
 await client.fetchRecent();
 
 // Watch for new emails in real-time
-client.watchInbox().listen((email) {
+client.onEmail.listen((email) {
   print('New email from ${email.mime.fromEmail}: ${email.mime.decodeSubject()}');
 });
 ```
