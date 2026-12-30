@@ -182,6 +182,27 @@ void main() {
     expect(wrapsFor(directory, recipientPubkey), hasLength(1));
   }, timeout: const Timeout(Duration(seconds: 120)));
 
+  test('a public email no relay answered for throws NetworkRequiredException '
+      'before anything is saved', () async {
+    final sender = await user('public_offline_sender');
+    final recipient = await user('public_offline_recipient');
+
+    directory.closeRequestsMessage = 'error: offline';
+    await expectLater(
+      sender.client.send(
+        to: [NostrRecipient.fromPubkey(recipient.keyPair.publicKey)],
+        subject: 'Public offline',
+        body: 'Hello',
+        isPublic: true,
+        signRumor: true,
+      ),
+      throwsA(isA<NetworkRequiredException>()),
+    );
+
+    expect(await sender.client.getSentEmails(), isEmpty);
+    expect(await sender.client.broadcastQueue.listAll(), isEmpty);
+  });
+
   test('getReadRelays leaves the DM relay list out', () async {
     final inbox = MockRelay(name: 'read-inbox');
     await inbox.startServer();

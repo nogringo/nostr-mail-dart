@@ -621,13 +621,13 @@ class NostrMailClient {
     List<String> relays,
     String pubkey,
   ) async {
-    final (dmRelays, writeRelays, readRelays) = await (
+    final accountRelays = await Future.wait([
       _relayResolver.getDmRelays(pubkey),
       _relayResolver.getWriteRelays(pubkey),
       _relayResolver.getReadRelays(pubkey),
-    ).wait;
+    ]);
 
-    return {...dmRelays, ...writeRelays, ...readRelays, ...relays}.toList();
+    return {for (final urls in accountRelays) ...urls, ...relays}.toList();
   }
 
   Future<List<Email>> search(String query, {int? limit, int? offset}) async {

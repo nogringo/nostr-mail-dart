@@ -322,7 +322,7 @@ dart test test/integration   # mock relays and Blossom servers
 - One analyzer override: `experimental_member_use: ignore`.
 - Use `library;` doc comments at the top of library files.
 - Prefer named parameters for public APIs.
-- Use `Future.wait([...])` and `.wait` (Dart 3 record destructuring) for parallel async work.
+- Use `Future.wait([...])` and `.wait` (Dart 3 record destructuring) for parallel async work. A record's `.wait` wraps any error in a `ParallelWaitError`: use `Future.wait` where the caller must catch the original one.
 - Store raw RFC 2822 MIME in `Email.rawContent`; parse on demand via `enough_mail_plus`.
 - Equality on `Email` is **identity-based on `id`** only.
 

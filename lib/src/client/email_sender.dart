@@ -377,13 +377,15 @@ class EmailSender {
       Future<T> Function(String pubkey) lookUp,
     ) async =>
         Map.fromIterables(pubkeys, await Future.wait(pubkeys.map(lookUp)));
-    final (dmRelays, readRelays) = await (
-      relaysOf(wrapPubkeys, _relays.findDmRelays),
-      relaysOf(
-        isPublic ? publicRecipientPubkeys : const <String>{},
-        _relays.getReadRelays,
-      ),
-    ).wait;
+    final dmLookup = relaysOf(wrapPubkeys, _relays.findDmRelays);
+    final readLookup = relaysOf(
+      isPublic ? publicRecipientPubkeys : const <String>{},
+      _relays.getReadRelays,
+    );
+    // Not a record's `.wait`, which wraps errors in a ParallelWaitError.
+    await Future.wait([dmLookup, readLookup]);
+    final dmRelays = await dmLookup;
+    final readRelays = await readLookup;
     final notLookedUp = [
       for (final MapEntry(:key, :value) in dmRelays.entries)
         if (value == null) key,

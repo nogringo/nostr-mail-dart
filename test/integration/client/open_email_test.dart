@@ -132,5 +132,27 @@ void main() {
       expect(email.textBody, contains('public email reference'));
       expect(await recipient.client.getEmail(publicEvent.id), isNotNull);
     });
+
+    test('throws NetworkRequiredException when no relay answers for the '
+        'relay lists of the account', () async {
+      final relay = MockRelay(
+        name: 'open-email-offline',
+        closeRequestsMessage: 'error: offline',
+      );
+      await relay.startServer();
+      addTearDown(relay.stopServer);
+
+      final user = await TestUser(
+        'open_email_offline_${DateTime.now().microsecondsSinceEpoch}',
+        defaultDmRelays: [relay.url],
+        publishesRelayLists: false,
+      ).create();
+      addTearDown(user.destroy);
+
+      await expectLater(
+        user.client.openEmail(eventId: 'a' * 64),
+        throwsA(isA<NetworkRequiredException>()),
+      );
+    });
   });
 }
