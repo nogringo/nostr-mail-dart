@@ -81,6 +81,13 @@ class MockRelay {
     0,
     (count, subscriptions) => count + subscriptions.length,
   );
+
+  /// whether a client holds a subscription to the new events of [kind], one
+  /// that asked for no stored event
+  bool hasLiveSubscription(int kind) => _clientSubscriptions.values
+      .expand((subscriptions) => subscriptions.values)
+      .expand((filters) => filters)
+      .any((f) => f.limit == 0 && (f.kinds?.contains(kind) ?? false));
   bool signEvents;
   bool requireAuthForRequests;
   bool requireAuthForEvents;

@@ -9,6 +9,7 @@
 - **An email of about 28 to 32 KB never reached its recipient on many relays**, which refuse events over 65536 bytes: its gift wrap weighed 66 KB or more. It now goes through Blossom. So does an email whose recipients at a bridge, `public-ref` or signature push it over the limit.
 - **An email under 32 KB made of short lines failed to send with `Invalid plaintext length`**, after its Sent copy was saved, since JSON writes each line break in four bytes instead of two. It now goes through Blossom too, as does a draft of that size, which relays refused.
 - **An app catching `NetworkRequiredException` missed it when a public email was sent offline**, or `openEmail` called offline: both threw a `ParallelWaitError` wrapping it. They now throw it as is.
+- **`watch()` called offline stayed silent once the relays were back**, on a device that had not yet cached the relay lists of the account: emails, labels and deletions came only from the periodic sync until the app restarted. It now looks the lists up again, after 5 seconds then at growing intervals of up to a minute, and opens its subscriptions once a relay answers.
 
 ## 11.1.0
 

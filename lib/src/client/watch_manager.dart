@@ -31,6 +31,12 @@ class WatchManager {
 
   StreamSubscription<Account?>? _account;
 
+  /// The next attempt at looking up relay lists no relay answered for.
+  Timer? _retry;
+
+  static const _initialBackoff = Duration(seconds: 5);
+  static const _maxBackoff = Duration(minutes: 1);
+
   /// Bumped on every teardown. A setup still resolving its relays, and an
   /// event still in flight on a closed subscription, both carry the generation
   /// they were opened under, and are dropped once it is over.
@@ -108,11 +114,13 @@ class WatchManager {
     _closeSubscriptions();
     if (pubkey == null) return;
     _watched = pubkey;
-    _setupSubscriptions(pubkey, _generation).ignore();
+    _setupSubscriptions(pubkey, _generation, _initialBackoff).ignore();
   }
 
   void _closeSubscriptions() {
     _generation++;
+    _retry?.cancel();
+    _retry = null;
     for (final requestId in _requestIds) {
       _ndk.requests.closeSubscription(requestId).ignore();
     }
@@ -120,13 +128,32 @@ class WatchManager {
     _watched = null;
   }
 
-  Future<void> _setupSubscriptions(String pubkey, int generation) async {
-    final (dmRelays, writeRelays, readRelays) = await (
-      _relays.getDmRelays(pubkey),
-      _relays.getWriteRelays(pubkey),
-      _relays.getReadRelays(pubkey),
-    ).wait;
+  /// Opens the subscriptions of [pubkey], trying again after [backoff] when no
+  /// relay answers the lookup of its relay lists.
+  Future<void> _setupSubscriptions(
+    String pubkey,
+    int generation,
+    Duration backoff,
+  ) async {
+    final List<List<String>> lists;
+    try {
+      lists = await Future.wait([
+        _relays.getDmRelays(pubkey),
+        _relays.getWriteRelays(pubkey),
+        _relays.getReadRelays(pubkey),
+      ]);
+    } on NetworkRequiredException {
+      if (generation != _generation) return;
+      final doubled = backoff * 2;
+      final next = doubled > _maxBackoff ? _maxBackoff : doubled;
+      _retry = Timer(
+        backoff,
+        () => _setupSubscriptions(pubkey, generation, next).ignore(),
+      );
+      return;
+    }
     if (generation != _generation) return;
+    final [dmRelays, writeRelays, readRelays] = lists;
     final allRelays = {...dmRelays, ...writeRelays}.toList();
     final auth = authFor(_ndk, pubkey);
 
