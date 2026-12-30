@@ -97,7 +97,11 @@ const maxSignerAttempts = 3;
 const maxProcessingConcurrency = 8;
 
 /// DM relays recommended for the kind 10050 of a new account
-const recommendedDmRelays = ['wss://relay.nmail.li', 'wss://auth.nostr1.com'];
+const recommendedDmRelays = [
+  'wss://relay.nmail.li',
+  'wss://relay.nostrcheck.me',
+  'wss://relay.nostr.net',
+];
 
 /// Default NIP-65 relays used when user has no relay list configured
 const recommendedNip65Relays = [
@@ -109,7 +113,7 @@ const recommendedNip65Relays = [
 /// Default Blossom servers used when user has no server list configured
 const recommendedBlossomServers = [
   'https://blossom.nmail.li',
-  'https://blossom.yakihonne.com',
+  'https://nostr.download',
   'https://blossom.ditto.pub',
 ];
 

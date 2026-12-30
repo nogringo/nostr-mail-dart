@@ -3,6 +3,8 @@
 ### Changed
 
 - **`maxInlineSize` is 28672, down from 32768, and bounds the rumor as JSON** instead of the MIME alone. Emails received inline from earlier versions read as before.
+- **`recommendedDmRelays` names `wss://relay.nostrcheck.me` and `wss://relay.nostr.net` instead of `wss://auth.nostr1.com`**, which has shut down and answers `410 Gone`. An account whose kind 10050 lists the old relay keeps it until the list is published again.
+- **`recommendedBlossomServers` names `https://nostr.download` instead of `https://blossom.yakihonne.com`**, which takes only media and refuses encrypted blobs with a 415.
 
 ### Fixed
 
