@@ -246,7 +246,11 @@ class EmailSender {
     final senderPubkey = _pubkey!;
 
     final rawContent = message.renderMessage();
-    final inline = utf8.encode(rawContent).length < maxInlineSize;
+    final tags = [
+      ['p', senderPubkey],
+      if (mailFrom != null) ['mail-from', mailFrom],
+    ];
+    final inline = _fitsInline(rawContent, tags: tags, pubkey: senderPubkey);
     final blobTags = inline
         ? const <List<String>>[]
         : [
@@ -262,14 +266,30 @@ class EmailSender {
     return Nip01Event(
       pubKey: senderPubkey,
       kind: emailKind,
-      tags: [
-        ['p', senderPubkey],
-        if (mailFrom != null) ['mail-from', mailFrom],
-        ...blobTags,
-      ],
+      tags: [...tags, ...blobTags],
       content: inline ? rawContent : '',
       createdAt: createdAt,
     );
+  }
+
+  /// Whether the rumor of [pubkey] holding [content] and [tags] stays within
+  /// [maxInlineSize], with its signature when it is [signed].
+  bool _fitsInline(
+    String content, {
+    required List<List<String>> tags,
+    required String pubkey,
+    bool signed = false,
+  }) {
+    if (content.length > maxInlineSize) return false;
+    final rumor = Nip01Event(
+      pubKey: pubkey,
+      kind: emailKind,
+      tags: tags,
+      content: content,
+      sig: signed ? '0' * 128 : null,
+    );
+    final json = Nip01EventModel.fromEntity(rumor).toJsonString();
+    return utf8.encode(json).length <= maxInlineSize;
   }
 
   Future<Nip01Event> _dispatch(
@@ -340,11 +360,6 @@ class EmailSender {
 
     final rawContent = message.renderMessage();
     final recipientContent = removeBccHeaders(rawContent);
-    final senderInline = utf8.encode(rawContent).length < maxInlineSize;
-    final recipientInline =
-        utf8.encode(recipientContent).length < maxInlineSize;
-    final senderBody = senderInline ? rawContent : '';
-    final recipientBody = recipientInline ? recipientContent : '';
 
     final targetPubkeys = {...toNostr, ...ccNostr, ...bccNostr};
     if (keepCopy) targetPubkeys.add(senderPubkey);
@@ -400,6 +415,33 @@ class EmailSender {
         sender: keepCopy && unreachable.contains(senderPubkey),
       );
     }
+
+    final writeRelays = isPublic
+        ? await _relays.getWriteRelays(senderPubkey)
+        : const <String>[];
+
+    // The recipients share one body, so it is measured with every tag the
+    // rumor of any of them may carry.
+    final envelopeTags = [
+      ['p', senderPubkey],
+      if (mailFrom != null)
+        ['mail-from', mailFrom]
+      else if (smtpEmails.isNotEmpty)
+        ['mail-from', fromAddress!],
+      for (final email in smtpEmails) ['rcpt-to', email],
+      if (isPublic && bccNostr.isNotEmpty)
+        ['public-ref', '0' * 64, ...writeRelays],
+    ];
+    bool fitsInline(String content) => _fitsInline(
+      content,
+      tags: envelopeTags,
+      pubkey: senderPubkey,
+      signed: signRumor,
+    );
+    final senderInline = fitsInline(rawContent);
+    final recipientInline = senderInline || fitsInline(recipientContent);
+    final senderBody = senderInline ? rawContent : '';
+    final recipientBody = recipientInline ? recipientContent : '';
 
     // The self-copy rumor is always built (it is the scheduler's display
     // context and the future Sent copy); only its delivery is gated on keepCopy.
@@ -469,7 +511,6 @@ class EmailSender {
       // NIP-65: the author's write relays, and the read relays of everyone it
       // tags, which is where they look for it. BCC recipients are not tagged
       // and get a wrap instead.
-      final writeRelays = await _relays.getWriteRelays(senderPubkey);
       final publicEventRelays = {
         ...writeRelays,
         ...readRelays.values.expand((relays) => relays),

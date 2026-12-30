@@ -1,3 +1,14 @@
+## Unreleased
+
+### Changed
+
+- **`maxInlineSize` is 28672, down from 32768, and bounds the rumor as JSON** instead of the MIME alone. Emails received inline from earlier versions read as before.
+
+### Fixed
+
+- **An email of about 28 to 32 KB never reached its recipient on many relays**, which refuse events over 65536 bytes: its gift wrap weighed 66 KB or more. It now goes through Blossom. So does an email whose recipients at a bridge, `public-ref` or signature push it over the limit.
+- **An email under 32 KB made of short lines failed to send with `Invalid plaintext length`**, after its Sent copy was saved, since JSON writes each line break in four bytes instead of two. It now goes through Blossom too, as does a draft of that size, which relays refused.
+
 ## 11.1.0
 
 ### Added

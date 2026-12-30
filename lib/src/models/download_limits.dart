@@ -4,7 +4,7 @@ import 'sender_verdict.dart';
 /// sync to download it on its own, by the verdict on its sender. Null
 /// downloads whatever the size.
 ///
-/// An email under 32 KiB travels inline and is never held back. One held back
+/// A small email travels inline and is never held back. One held back
 /// is stored without its body until `NostrMailClient.downloadEmail`, a higher
 /// limit or a new verdict on its sender fetches it.
 class DownloadLimits {

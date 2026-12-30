@@ -11,7 +11,7 @@ import '../../mocks/mock_blossom_server.dart';
 import '../../mocks/mock_relay.dart';
 
 void main() {
-  test('send and receive a large email (>32KB) via Blossom', () async {
+  test('send and receive a large email via Blossom', () async {
     final relay = MockRelay(name: 'relay', explicitPort: 19003);
     await relay.startServer();
     addTearDown(() async => await relay.stopServer());

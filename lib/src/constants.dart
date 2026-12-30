@@ -72,13 +72,13 @@ const reservedFolders = {
   'requests',
 };
 
-/// Maximum size for inline MIME content (32KB).
-/// NIP-44 (used in Gift Wraps) has a strict 65,535-byte plaintext limit.
-/// Because NIP-59 uses double wrapping (Rumor → Seal → Gift Wrap),
-/// and each encryption step expands the size (Base64 + Padding),
-/// a 32KB threshold is safe.
-/// Larger emails are stored on Blossom servers.
-const maxInlineSize = 32768;
+/// Largest rumor, in bytes of JSON, that carries its MIME inline. The MIME of
+/// a larger one is stored on Blossom servers.
+///
+/// Relays commonly refuse events over 65536 bytes (strfry's default
+/// `maxEventSize`). NIP-44 pads in steps: up to this size the gift wrap weighs
+/// about 55 KB, one byte more makes it 66 KB.
+const maxInlineSize = 28672;
 
 /// How many times a gift wrap whose signer answered with an error is retried
 /// on its own before it is parked and left to the user.
